@@ -94,15 +94,7 @@ export function ConfigMenu({
   const [integrationsView, setIntegrationsView] =
     useState<IntegrationsView>("list");
   // Panels ask for a tracker's settings when sign-in is needed (AC42).
-  const { jiraSettingsRequested, clickUpSettingsRequested } =
-    useIssueTrackers();
-  const handledJiraRequest = useRef(jiraSettingsRequested);
-  useEffect(() => {
-    if (jiraSettingsRequested === handledJiraRequest.current) return;
-    handledJiraRequest.current = jiraSettingsRequested;
-    setIntegrationsView("jira");
-    setConfigurationTab("Integrations");
-  }, [jiraSettingsRequested]);
+  const { clickUpSettingsRequested } = useIssueTrackers();
   const handledClickUpRequest = useRef(clickUpSettingsRequested);
   useEffect(() => {
     if (clickUpSettingsRequested === handledClickUpRequest.current) return;

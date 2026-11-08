@@ -2,11 +2,9 @@ import {
   normalizeClickUpSettings,
   type ClickUpSettings,
 } from "./clickup/settings";
-import { normalizeJiraSettings, type JiraSettings } from "./jira/settings";
 
 /** Issue tracker settings under `integrations` in settings.json. */
 export type GuiIntegrationSettings = {
-  jira?: JiraSettings;
   clickup?: ClickUpSettings;
 };
 
@@ -14,10 +12,9 @@ export function normalizeIntegrationSettings(
   raw: unknown,
 ): GuiIntegrationSettings {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const value = raw as { jira?: unknown; clickup?: unknown };
-  const jira = normalizeJiraSettings(value.jira);
+  const value = raw as { clickup?: unknown };
   const clickup = normalizeClickUpSettings(value.clickup);
-  return { ...(jira ? { jira } : {}), ...(clickup ? { clickup } : {}) };
+  return clickup ? { clickup } : {};
 }
 
 export function hasIntegrationSettings(

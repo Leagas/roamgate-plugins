@@ -15,8 +15,6 @@ import {
 import { relativeAge } from "../issueTrackerFormat";
 import { TrackerMark } from "./IssueTrackersSettings";
 import { ConfirmDialog } from "./ModalDialogs";
-// Shares the Jira page's layout so both integration pages look alike.
-import "./JiraSettingsPage.css";
 import "./ClickUpSettingsPage.css";
 
 /** Configuration › Integrations › ClickUp. */
@@ -91,9 +89,9 @@ export function ClickUpSettingsPage({ onBack }: { onBack: () => void }) {
     : clickup.sprint.list_id;
 
   return (
-    <div className="jira-settings-page">
-      <div className="jira-settings-breadcrumb">
-        <button type="button" className="jira-settings-crumb" onClick={onBack}>
+    <div className="clickup-settings">
+      <div className="clickup-settings-breadcrumb">
+        <button type="button" className="clickup-settings-crumb" onClick={onBack}>
           Integrations
         </button>
         <ChevronRight size={14} aria-hidden="true" />
@@ -116,8 +114,8 @@ export function ClickUpSettingsPage({ onBack }: { onBack: () => void }) {
         </button>
       </div>
 
-      <div className="jira-connection" data-state={clickup.auth.state}>
-        <div className="jira-connection-copy" role="status">
+      <div className="clickup-settings-connection" data-state={clickup.auth.state}>
+        <div className="clickup-settings-connection-copy" role="status">
           {clickup.auth.state === "authenticated" ? (
             <>
               <Check size={14} aria-hidden="true" />
@@ -144,7 +142,7 @@ export function ClickUpSettingsPage({ onBack }: { onBack: () => void }) {
             </span>
           )}
         </div>
-        <div className="jira-connection-actions">
+        <div className="clickup-settings-connection-actions">
           {clickup.auth.state !== "not_configured" ? (
             <button
               type="button"
@@ -157,8 +155,8 @@ export function ClickUpSettingsPage({ onBack }: { onBack: () => void }) {
         </div>
       </div>
 
-      <div className="jira-settings-grid">
-        <div className="jira-field jira-field-wide">
+      <div className="clickup-settings-grid">
+        <div className="clickup-settings-field clickup-settings-field-wide">
           <span id="clickup-token-label">Access token</span>
           <input
             aria-labelledby="clickup-token-label"
@@ -194,7 +192,7 @@ export function ClickUpSettingsPage({ onBack }: { onBack: () => void }) {
           {clickup.token.source === "settings" ? (
             <button
               type="button"
-              className="jira-danger-link clickup-clear-token"
+              className="clickup-settings-danger-link clickup-clear-token"
               disabled={busy !== null}
               onClick={() =>
                 void run("clear", () => updateClickUpConfig({ token: null }))
@@ -204,7 +202,7 @@ export function ClickUpSettingsPage({ onBack }: { onBack: () => void }) {
             </button>
           ) : null}
         </div>
-        <label className="jira-field jira-field-wide">
+        <label className="clickup-settings-field clickup-settings-field-wide">
           <span>Sprint</span>
           <input
             value={sprintFromEnv ? (sprintLabel ?? "") : sprintDraft}
@@ -221,7 +219,7 @@ export function ClickUpSettingsPage({ onBack }: { onBack: () => void }) {
           {sprintError ? (
             <small
               id="clickup-sprint-error"
-              className="jira-field-error"
+              className="clickup-settings-field-error"
               role="alert"
             >
               {sprintError}
@@ -257,22 +255,22 @@ export function ClickUpSettingsPage({ onBack }: { onBack: () => void }) {
         </div>
       ) : null}
 
-      <div className="modal-actions jira-settings-actions">
+      <div className="modal-actions clickup-settings-actions">
         <button
           type="button"
-          className="jira-danger-link"
+          className="clickup-settings-danger-link"
           disabled={busy !== null}
           onClick={() => setConfirmRemove(true)}
         >
           Remove configuration
         </button>
-        <span className="jira-settings-spacer" />
+        <span className="clickup-settings-spacer" />
         <button type="button" onClick={onBack}>
           Back
         </button>
         <button
           type="button"
-          className="jira-primary"
+          className="clickup-settings-primary"
           disabled={busy !== null}
           onClick={() => void save()}
         >

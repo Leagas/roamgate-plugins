@@ -18,7 +18,10 @@ import { roamgateEnv } from "../config/environment";
 
 // Separate from Ranger's tasks.sqlite so its versioned rollback contract is
 // untouched. Rows are written one at a time; each change commits before the
-// service publishes it.
+// service publishes it. Databases created before the Jira integration was
+// removed keep its unused, nullable or defaulted columns (preset_id, jira_key,
+// jira_issue, sync_back, sync_result); every query names its columns, so both
+// shapes work under version 1.
 export const AGENT_TASKS_SCHEMA_VERSION = 1;
 
 const schema = `
@@ -26,39 +29,28 @@ const schema = `
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
     prompt TEXT NOT NULL,
-    preset_id TEXT,
     status TEXT NOT NULL,
-    jira_key TEXT,
-    jira_issue TEXT,
     connection_id TEXT,
     workspace_id TEXT,
     agent TEXT,
     session TEXT,
     started_at TEXT,
-    sync_back INTEGER NOT NULL DEFAULT 0,
-    sync_result TEXT,
     last_error TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
-  CREATE INDEX IF NOT EXISTS agent_tasks_jira_key ON agent_tasks (jira_key);
 `;
 
 type Row = {
   id: string;
   title: string;
   prompt: string;
-  preset_id: string | null;
   status: string;
-  jira_key: string | null;
-  jira_issue: string | null;
   connection_id: string | null;
   workspace_id: string | null;
   agent: string | null;
   session: string | null;
   started_at: string | null;
-  sync_back: number;
-  sync_result: string | null;
   last_error: string | null;
   created_at: string;
   updated_at: string;
@@ -92,17 +84,12 @@ function fromRow(row: Row): AgentTask | null {
     id: row.id,
     title: row.title,
     prompt: row.prompt,
-    preset_id: row.preset_id,
     status: row.status as AgentTaskStatus,
-    jira_key: row.jira_key,
-    jira_issue: json(row.jira_issue),
     connection_id: row.connection_id,
     workspace_id: row.workspace_id,
     agent: row.agent,
     session: json(row.session),
     started_at: row.started_at,
-    sync_back: row.sync_back === 1,
-    sync_result: json(row.sync_result),
     last_error: row.last_error,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -146,14 +133,15 @@ export function openAgentTaskStorage(path = agentTasksPath()): AgentTaskStorage 
   }
   const insert = db.query(
     `INSERT OR REPLACE INTO agent_tasks (
-      id, title, prompt, preset_id, status, jira_key, jira_issue,
-      connection_id, workspace_id, agent, session, started_at, sync_back,
-      sync_result, last_error, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id, title, prompt, status, connection_id, workspace_id, agent, session,
+      started_at, last_error, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const remove = db.query("DELETE FROM agent_tasks WHERE id = ?");
   const select = db.query<Row, []>(
-    "SELECT * FROM agent_tasks ORDER BY created_at DESC, id",
+    `SELECT id, title, prompt, status, connection_id, workspace_id, agent,
+      session, started_at, last_error, created_at, updated_at
+    FROM agent_tasks ORDER BY created_at DESC, id`,
   );
   return {
     list: () =>
@@ -166,17 +154,12 @@ export function openAgentTaskStorage(path = agentTasksPath()): AgentTaskStorage 
         task.id,
         task.title,
         task.prompt,
-        task.preset_id,
         task.status,
-        task.jira_key,
-        task.jira_issue ? JSON.stringify(task.jira_issue) : null,
         task.connection_id,
         task.workspace_id,
         task.agent,
         task.session ? JSON.stringify(task.session) : null,
         task.started_at,
-        task.sync_back ? 1 : 0,
-        task.sync_result ? JSON.stringify(task.sync_result) : null,
         task.last_error,
         task.created_at,
         task.updated_at,

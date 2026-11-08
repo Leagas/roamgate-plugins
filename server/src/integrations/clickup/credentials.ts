@@ -9,7 +9,7 @@ import { roamgateEnv } from "../../config/environment";
 
 /**
  * A token typed in the browser. Kept apart from settings.json, in an
- * owner-only file written atomically, like the Jira OAuth tokens. A token in
+ * owner-only file written atomically. A token in
  * `ROAMGATE_CLICKUP_TOKEN` is never written here.
  */
 export type ClickUpCredentials = { version: 1; access_token: string };

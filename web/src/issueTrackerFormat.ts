@@ -1,8 +1,3 @@
-import {
-  DEFAULT_JIRA_JQL,
-  type JiraConfigView,
-  type JiraFilters,
-} from "../../shared/jira";
 import { formatUiRelativeTime } from "./uiLocale";
 
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
@@ -37,44 +32,4 @@ export function elapsedLabel(iso: string | null | undefined, now = Date.now()) {
   if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
   return minutes % 60 ? `${hours}h ${minutes % 60}m` : `${hours}h`;
-}
-
-export type JiraQuery = { mode: "filters"; filters: JiraFilters } | {
-  mode: "jql";
-  jql: string;
-};
-
-/**
- * The panel's first query (AC32): the default project, plus the default JQL.
- * JQL the structured filters can express stays structured; anything else
- * opens in raw JQL mode, scoped to the default project.
- */
-export function initialJiraQuery(
-  jira: Pick<JiraConfigView, "default_project" | "default_jql">,
-): JiraQuery {
-  const project = jira.default_project ?? undefined;
-  const jql = jira.default_jql.trim();
-  const base: JiraFilters = {
-    ...(project ? { project } : {}),
-    sort: { field: "updated", dir: "desc" },
-  };
-  if (!jql) return { mode: "filters", filters: { ...base, assignee: "any" } };
-  if (jql === DEFAULT_JIRA_JQL)
-    return { mode: "filters", filters: { ...base, assignee: "me" } };
-  if (jql === "assignee is EMPTY")
-    return { mode: "filters", filters: { ...base, assignee: "unassigned" } };
-  if (!project) return { mode: "jql", jql };
-  // Keep a trailing ORDER BY outside the parentheses.
-  const match = /^(.*?)(\s*\bORDER\s+BY\b.*)?$/is.exec(jql)!;
-  const where = match[1].trim();
-  const order = match[2]?.trim() ?? "";
-  return {
-    mode: "jql",
-    jql: [
-      where ? `project = "${project}" AND (${where})` : `project = "${project}"`,
-      order,
-    ]
-      .filter(Boolean)
-      .join(" "),
-  };
 }

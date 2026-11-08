@@ -54,11 +54,10 @@ edit or commit them.
   agent CLI (Claude, Codex, Grok, ...).
 - `server/src/assistant/`, `agent-tasks/`: the built-in assistant ("Ranger")
   drivers and scheduled agent tasks.
-- `server/src/integrations/jira/`: bridge-global Jira via Atlassian's MCP
-  server (OAuth, credentials file, JQL). `integrations/clickup/` reads one
-  ClickUp sprint over REST with a token from `ROAMGATE_CLICKUP_TOKEN` or the
-  browser. Update `integrations` in settings with `withIntegration` so one
-  tracker never drops another's settings.
+- `server/src/integrations/clickup/`: bridge-global ClickUp; reads one sprint
+  over REST with a token from `ROAMGATE_CLICKUP_TOKEN` or the browser. Update
+  `integrations` in settings with `withIntegration` so one tracker never drops
+  another's settings.
 - `server/src/config/`, `http/`, `cli/`, `notifications/`: settings and data
   paths, auth/login/static/update endpoints, CLI subcommands, web push.
 - `shared/`: types and helpers imported by both server and web (relative
@@ -80,7 +79,7 @@ edit or commit them.
 - Connection isolation: every downstream request carries a connection ID and
   runtime generation and holds a lease; stale or mismatched identities fail
   with no fallback. Browser caches/storage are scoped per connection. Auth,
-  health, updates, profiles, Ranger, and Jira are bridge-global.
+  health, updates, profiles, Ranger, ClickUp and agent tasks are bridge-global.
 - Terminal protocol is allowlisted per Herdr version and fails closed on
   unknown codecs; capabilities are negotiated per terminal socket.
 - File access is checkout-relative with realpath/symlink escape checks;

@@ -3,43 +3,21 @@ import {
   activeTaskBadge,
   clickUpPanelAvailable,
   issuePanelsVisible,
-  jiraPanelAvailable,
   toggleClickUpPanel,
-  toggleJiraPanel,
   toggleTasksPanel,
   useIssueTrackers,
 } from "../issueTrackers";
 import "./IssueTrackerTopbar.css";
 
-/** Jira, ClickUp and Tasks toggles in the desktop top bar (AC28, AC43, AC44). */
+/** ClickUp and Tasks toggles in the desktop top bar (AC43, AC44). */
 export function IssueTrackerTopbar() {
-  const {
-    jira,
-    clickup,
-    tasks,
-    jiraPanelOpen,
-    clickUpPanelOpen,
-    tasksPanelOpen,
-  } = useIssueTrackers();
-  if (!issuePanelsVisible(jira, clickup)) return null;
+  const { clickup, tasks, clickUpPanelOpen, tasksPanelOpen } =
+    useIssueTrackers();
+  if (!issuePanelsVisible(clickup)) return null;
   const badge = activeTaskBadge(tasks);
   return (
     <>
-      {jiraPanelAvailable(jira) ? (
-        <button
-          type="button"
-          className={`topbar-button issue-tracker-entry ${jiraPanelOpen ? "is-active" : ""}`}
-          aria-pressed={jiraPanelOpen}
-          title={jiraPanelOpen ? "Close Jira issues" : "Open Jira issues"}
-          onClick={toggleJiraPanel}
-        >
-          <span className="topbar-jira-mark" aria-hidden="true">
-            J
-          </span>
-          <span>Jira</span>
-        </button>
-      ) : null}
-      {clickUpPanelAvailable(jira, clickup) ? (
+      {clickUpPanelAvailable(clickup) ? (
         <button
           type="button"
           className={`topbar-button issue-tracker-entry ${clickUpPanelOpen ? "is-active" : ""}`}

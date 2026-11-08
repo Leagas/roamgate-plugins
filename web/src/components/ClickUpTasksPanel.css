@@ -1,4 +1,4 @@
-.clickup-panel .jira-issue.is-done .jira-issue-summary {
+.clickup-panel .issue-panel-row.is-done .issue-panel-row-summary {
   color: var(--muted);
   text-decoration: line-through;
 }
@@ -27,7 +27,7 @@
   color: var(--warning-text);
 }
 
-.clickup-panel .jira-panel-footer a {
+.clickup-panel .issue-panel-footer a {
   display: inline-flex;
   align-items: center;
   gap: 3px;

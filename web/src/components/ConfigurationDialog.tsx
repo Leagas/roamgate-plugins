@@ -51,7 +51,6 @@ import {
 } from "../useConnectionClient";
 import { AgentIntegrationsSettings } from "./AgentIntegrationsSettings";
 import { IssueTrackersSettings } from "./IssueTrackersSettings";
-import { JiraSettingsPage } from "./JiraSettingsPage";
 import { ClickUpSettingsPage } from "./ClickUpSettingsPage";
 import { AgentAutoRenameSettings } from "./AgentAutoRenameSettings";
 import { AutoSyncRepositoriesDialog } from "./AutoSyncRepositoriesDialog";
@@ -119,7 +118,7 @@ const tabs = [
 ] as const;
 export type ConfigurationTab = (typeof tabs)[number];
 /** Integrations shows the list, or one tracker's settings page. */
-export type IntegrationsView = "list" | "jira" | "clickup";
+export type IntegrationsView = "list" | "clickup";
 type Detail = "terminal" | "layout" | "keyboard" | "mobile" | "sync";
 
 export function ConfigurationDialog({
@@ -158,7 +157,6 @@ export function ConfigurationDialog({
   const [integrationsView, setIntegrationsView] = useState<IntegrationsView>(
     initialIntegrationsView,
   );
-  const jiraPage = tab === "Integrations" && integrationsView === "jira";
   const clickUpPage = tab === "Integrations" && integrationsView === "clickup";
   const defaultPaneView = useDefaultPaneView();
   const composerVim = useComposerVimKeys();
@@ -754,9 +752,7 @@ export function ConfigurationDialog({
               aria-labelledby="configuration-tab-Integrations"
               hidden={tab !== "Integrations"}
             >
-              {jiraPage ? (
-                <JiraSettingsPage onBack={() => setIntegrationsView("list")} />
-              ) : clickUpPage ? (
+              {clickUpPage ? (
                 <ClickUpSettingsPage
                   onBack={() => setIntegrationsView("list")}
                 />
@@ -777,14 +773,13 @@ export function ConfigurationDialog({
                     sshDestination={s.sshDestination}
                   />
                   <IssueTrackersSettings
-                    onConfigureJira={() => setIntegrationsView("jira")}
                     onConfigureClickUp={() => setIntegrationsView("clickup")}
                   />
                 </>
               ) : null}
             </section>
           </div>
-          <div className="modal-actions" hidden={jiraPage || clickUpPage}>
+          <div className="modal-actions" hidden={clickUpPage}>
             <span className="muted">
               {tab === "Integrations"
                 ? "Changes require confirmation."

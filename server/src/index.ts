@@ -107,18 +107,8 @@ import {
   updateGuiSettings,
   worktreeRemoveCommandFor,
 } from "./config/gui-settings";
-import {
-  createAgentTaskService,
-  syncBackComment,
-} from "./agent-tasks/service";
+import { createAgentTaskService } from "./agent-tasks/service";
 import { openAgentTaskStorage } from "./agent-tasks/storage";
-import { handleJiraOAuthCallback } from "./integrations/jira/callback";
-import { createJiraCredentialStore } from "./integrations/jira/credentials";
-import { createOAuthStateStore } from "./integrations/jira/oauth";
-import {
-  JIRA_OAUTH_CALLBACK_PATH,
-  createJiraService,
-} from "./integrations/jira/service";
 import { createClickUpCredentialStore } from "./integrations/clickup/credentials";
 import { createClickUpService } from "./integrations/clickup/service";
 import { withIntegration } from "./integrations/settings";
@@ -571,27 +561,8 @@ function getAssistantService() {
   return assistantServiceTask;
 }
 
-// Jira and agent tasks are bridge-global, like Ranger: they do not depend on
-// a selected Herdr connection. Tokens never leave the bridge.
-const jiraService = createJiraService({
-  readSettings: async () => (await readGuiSettings()).integrations?.jira,
-  updateSettings: async (update) =>
-    (
-      await updateGuiSettings((current) => {
-        const jira = update(current.integrations?.jira);
-        return {
-          ...current,
-          integrations: withIntegration(current.integrations, "jira", jira),
-        };
-      })
-    ).integrations?.jira,
-  credentials: createJiraCredentialStore(),
-  states: createOAuthStateStore(),
-  fetch: (input, init) => fetch(input, init),
-  clientVersion: APP_VERSION,
-});
-
-// ClickUp reads a token and sprint from the environment or the browser; the
+// ClickUp and agent tasks are bridge-global, like Ranger: they do not depend
+// on a selected Herdr connection. ClickUp reads a token and sprint from the environment or the browser; the
 // token never leaves the bridge.
 const clickUpService = createClickUpService({
   readSettings: async () => (await readGuiSettings()).integrations?.clickup,
@@ -617,16 +588,6 @@ function openAgentTasks() {
         const payload = JSON.stringify({ agent_tasks: snapshot });
         for (const ws of clients)
           safeSend(ws, payload, "agent-tasks", "agent-tasks");
-      },
-      syncBack: async (task) => {
-        const settings = (await readGuiSettings()).integrations?.jira;
-        if (!settings?.enabled || !task.jira_key)
-          throw new Error("The Jira integration is disabled.");
-        await jiraService.syncBack(
-          task.jira_key,
-          syncBackComment(task),
-          settings.sync_back_status,
-        );
       },
     });
   } catch (error) {
@@ -1018,17 +979,6 @@ async function handleRpc(ws: ServerWebSocket<unknown>, raw: string) {
       sendReply({ id, result }, "assistant-rpc");
     } catch (error) {
       sendError("assistant-rpc-error", error);
-    }
-    return;
-  }
-  if (method.startsWith("bridge.jira.")) {
-    try {
-      sendReply(
-        { id, result: await jiraService.handle(method, params ?? {}) },
-        "jira-rpc",
-      );
-    } catch (error) {
-      sendError("jira-rpc-error", error);
     }
     return;
   }
@@ -1930,9 +1880,6 @@ function main() {
           if (url.pathname === "/api/instance-settings") {
             return handleInstanceSettings(req);
           }
-          if (url.pathname === JIRA_OAUTH_CALLBACK_PATH) {
-            return handleJiraOAuthCallback(req, jiraService);
-          }
           if (url.pathname === "/api/health") {
             return Response.json({
               ok: true,
@@ -2013,7 +1960,6 @@ function main() {
                   connection_runtime_generation: true,
                   embedded_assistant: true,
                   agent_tasks: agentTaskService !== null,
-                  jira_integration: true,
                   clickup_integration: true,
                   herdr_task_notifications:
                     config.taskNotificationSource === "herdr",

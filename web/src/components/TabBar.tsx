@@ -73,8 +73,6 @@ export function TabBar({
   annotationCount = 0,
   onToggleInspector,
   onToggleAnnotations,
-  jiraOpen = false,
-  onToggleJira,
   clickUpOpen = false,
   onToggleClickUp,
 }: {
@@ -84,9 +82,6 @@ export function TabBar({
   annotationCount?: number;
   onToggleInspector?: () => void;
   onToggleAnnotations?: () => void;
-  jiraOpen?: boolean;
-  /** Present only while the Jira panel is available (AC28). */
-  onToggleJira?: () => void;
   clickUpOpen?: boolean;
   /** Present only while the ClickUp panel is available. */
   onToggleClickUp?: () => void;
@@ -415,20 +410,6 @@ export function TabBar({
                 <span className="tabbar-change-count">{annotationCount}</span>
               ) : null}
             </button>
-            {onToggleJira ? (
-              <button
-                type="button"
-                className={jiraOpen ? "is-active" : ""}
-                aria-expanded={jiraOpen}
-                title={jiraOpen ? "Close Jira issues" : "Open Jira issues"}
-                onClick={onToggleJira}
-              >
-                <span className="tabbar-jira-mark" aria-hidden="true">
-                  J
-                </span>
-                <span>Jira</span>
-              </button>
-            ) : null}
             {onToggleClickUp ? (
               <button
                 type="button"

@@ -1,5 +1,5 @@
 import { CircleAlert, Ellipsis, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import {
   AGENT_TASK_STATUS_LABELS,
   agentTaskFilterCounts,
@@ -16,11 +16,19 @@ import {
   useIssueTrackers,
 } from "../issueTrackers";
 import { elapsedLabel } from "../issueTrackerFormat";
+import { lazyWithReload } from "../lazyWithReload";
 import { store } from "../store";
 import { useConnectionClient } from "../useConnectionClient";
 import { ConfirmDialog } from "./ModalDialogs";
-import { NewTaskDialog, type NewTaskEdit } from "./NewTaskDialog";
+import type { NewTaskEdit } from "./NewTaskDialog";
 import "./TasksPanel.css";
+
+// Loaded only when a task is edited, to keep it out of the initial bundle.
+const NewTaskDialog = lazyWithReload("new-task", () =>
+  import("./NewTaskDialog").then((module) => ({
+    default: module.NewTaskDialog,
+  })),
+);
 
 const FILTERS: { value: AgentTaskFilter; label: string }[] = [
   { value: "open", label: "Open" },
@@ -38,9 +46,9 @@ function useNow(active: boolean) {
   return now;
 }
 
-/** The secondary line: key or Manual, then status or agent, then elapsed. */
+/** The secondary line: status or agent, then elapsed time. */
 export function taskMetaLine(task: AgentTask, now = Date.now()): string {
-  const parts = [task.jira_key ?? "Manual"];
+  const parts: string[] = [];
   if (task.status === "running") {
     if (task.agent) parts.push(task.agent);
     const elapsed = elapsedLabel(task.started_at, now);
@@ -57,7 +65,6 @@ export function taskMetaLine(task: AgentTask, now = Date.now()): string {
 /** Left sidebar Tasks panel (AC43, AC45–AC48). */
 export function TasksPanel() {
   const {
-    jira,
     clickup,
     tasks,
     tasksError,
@@ -74,7 +81,7 @@ export function TasksPanel() {
   const listRef = useRef<HTMLUListElement>(null);
   const now = useNow(tasks.some((task) => task.status === "running"));
 
-  // "Open task" from the Jira panel selects a task; make it visible (AC41).
+  // A selected task must be visible in the current filter (AC41).
   useEffect(() => {
     if (!selectedTaskId) return;
     const task = tasks.find((entry) => entry.id === selectedTaskId);
@@ -97,7 +104,7 @@ export function TasksPanel() {
     return () => window.removeEventListener("pointerdown", close);
   }, [menuFor]);
 
-  if (!supported || !issuePanelsVisible(jira, clickup) || !tasksPanelOpen)
+  if (!supported || !issuePanelsVisible(clickup) || !tasksPanelOpen)
     return null;
 
   const counts = agentTaskFilterCounts(tasks);
@@ -132,7 +139,7 @@ export function TasksPanel() {
             className="panel-add"
             aria-label="New task"
             title="New task"
-            onClick={() => openNewTask({ issue: null, mode: "blank" })}
+            onClick={() => openNewTask({})}
           >
             <Plus size={15} aria-hidden="true" />
           </button>
@@ -184,17 +191,6 @@ export function TasksPanel() {
               {task.last_error ? (
                 <span className="task-row-error">
                   <CircleAlert size={11} aria-hidden="true" /> {task.last_error}
-                </span>
-              ) : null}
-              {task.sync_result ? (
-                <span
-                  className={
-                    task.sync_result.ok ? "task-row-sync" : "task-row-error"
-                  }
-                >
-                  {task.sync_result.ok
-                    ? `Synced to ${task.jira_key}`
-                    : `Jira sync failed: ${task.sync_result.error ?? ""}`}
                 </span>
               ) : null}
             </div>
@@ -303,7 +299,9 @@ export function TasksPanel() {
         }}
       />
       {editing ? (
-        <NewTaskDialog edit={editing} onClose={() => setEditing(null)} />
+        <Suspense fallback={null}>
+          <NewTaskDialog edit={editing} onClose={() => setEditing(null)} />
+        </Suspense>
       ) : null}
     </div>
   );

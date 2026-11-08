@@ -50,11 +50,6 @@
   font-weight: 700;
 }
 
-.issue-tracker-mark[data-kind="jira"] {
-  background: var(--blue);
-  color: #fff;
-}
-
 .issue-tracker-mark[data-kind="clickup"] {
   background: #7b68ee;
   color: #fff;
@@ -113,15 +108,4 @@
 
 .issue-trackers-list li[data-placeholder="true"] .issue-trackers-actions {
   opacity: 0.6;
-}
-
-.configuration-modal .issue-trackers-panels {
-  grid-template-columns: minmax(0, 1fr) auto;
-  border: 1px solid var(--border-soft);
-  border-radius: 10px;
-  padding: 12px;
-}
-
-.configuration-modal .issue-trackers-panels > .config-item-copy {
-  grid-column: 1;
 }

@@ -1,36 +1,8 @@
 import { ChevronRight, CircleDot } from "lucide-react";
 import { useState } from "react";
 import type { ClickUpConfigView } from "../../../shared/clickup";
-import type { JiraConfigView } from "../../../shared/jira";
-import { jiraSiteName } from "../../../shared/jira";
-import {
-  updateClickUpConfig,
-  updateJiraConfig,
-  useIssueTrackers,
-} from "../issueTrackers";
+import { updateClickUpConfig, useIssueTrackers } from "../issueTrackers";
 import "./IssueTrackersSettings.css";
-
-export function jiraStatusLine(jira: JiraConfigView | null): {
-  text: string;
-  tone: "success" | "error" | "muted";
-} {
-  if (!jira || (jira.auth.state === "not_configured" && !jira.site_url))
-    return { text: "Not configured", tone: "muted" };
-  if (jira.auth.state === "authenticated")
-    return {
-      text: [
-        "Authenticated",
-        jira.site_url ? new URL(jira.site_url).host : null,
-        "OAuth 2.0",
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      tone: "success",
-    };
-  if (jira.auth.state === "error")
-    return { text: "Not authenticated", tone: "error" };
-  return { text: "Not configured", tone: "muted" };
-}
 
 export function clickUpStatusLine(clickup: ClickUpConfigView | null): {
   text: string;
@@ -58,13 +30,11 @@ export function clickUpStatusLine(clickup: ClickUpConfigView | null): {
 export function TrackerMark({
   kind,
 }: {
-  kind: "jira" | "clickup" | "linear" | "github";
+  kind: "clickup" | "linear" | "github";
 }) {
   return (
     <span className="issue-tracker-mark" data-kind={kind} aria-hidden="true">
-      {kind === "jira" ? (
-        "J"
-      ) : kind === "clickup" ? (
+      {kind === "clickup" ? (
         "C"
       ) : kind === "linear" ? (
         "L"
@@ -77,42 +47,26 @@ export function TrackerMark({
 
 /** Configuration › Integrations › Issue trackers (AC7–AC13). */
 export function IssueTrackersSettings({
-  onConfigureJira,
   onConfigureClickUp,
 }: {
-  onConfigureJira: () => void;
   onConfigureClickUp: () => void;
 }) {
-  const {
-    jira,
-    jiraError,
-    supported,
-    clickup,
-    clickupError,
-    clickupSupported,
-    connectionStatus,
-  } = useIssueTrackers();
-  const [saving, setSaving] = useState<
-    null | "enabled" | "panels" | "clickup"
-  >(null);
+  const { clickup, clickupError, clickupSupported, connectionStatus } =
+    useIssueTrackers();
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const status = jiraStatusLine(jira);
-  const ready = supported && jira !== null;
   const clickUpStatus = clickUpStatusLine(clickup);
   const clickUpReady = clickupSupported && clickup !== null;
 
-  const save = async (
-    field: "enabled" | "panels" | "clickup",
-    operation: () => Promise<unknown>,
-  ) => {
-    setSaving(field);
+  const save = async (operation: () => Promise<unknown>) => {
+    setSaving(true);
     setError(null);
     try {
       await operation();
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
-      setSaving(null);
+      setSaving(false);
     }
   };
 
@@ -122,55 +76,13 @@ export function IssueTrackersSettings({
         <strong id="issue-trackers-title">Issue trackers</strong>
         <span>Fetch issues into Roamgate and turn them into agent tasks</span>
       </div>
-      {connectionStatus === "connected" && !supported ? (
+      {connectionStatus === "connected" && !clickupSupported ? (
         <p className="configuration-scope">
           This Roamgate server does not support issue trackers. Update it to
-          use Jira.
+          use ClickUp.
         </p>
       ) : null}
       <ul className="issue-trackers-list">
-        <li>
-          <TrackerMark kind="jira" />
-          <div className="issue-trackers-copy">
-            <strong>Jira</strong>
-            <span className="issue-trackers-status" data-tone={status.tone}>
-              {status.tone !== "muted" ? (
-                <span className="issue-trackers-dot" aria-hidden="true" />
-              ) : null}
-              {status.text}
-              {jira?.site_url && status.tone !== "success"
-                ? ` · ${jiraSiteName(jira.site_url)}`
-                : null}
-            </span>
-          </div>
-          <div className="issue-trackers-actions">
-            <button
-              type="button"
-              aria-disabled={!ready}
-              onClick={() => {
-                if (ready) onConfigureJira();
-              }}
-            >
-              Configure <ChevronRight size={13} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              role="switch"
-              aria-label="Enable Jira"
-              aria-checked={jira?.enabled === true}
-              disabled={!ready || saving !== null}
-              className={"settings-switch" + (jira?.enabled ? " is-on" : "")}
-              onClick={() =>
-                jira &&
-                void save("enabled", () =>
-                  updateJiraConfig({ enabled: !jira.enabled }),
-                )
-              }
-            >
-              <span />
-            </button>
-          </div>
-        </li>
         <li>
           <TrackerMark kind="clickup" />
           <div className="issue-trackers-copy">
@@ -197,11 +109,11 @@ export function IssueTrackersSettings({
               role="switch"
               aria-label="Enable ClickUp"
               aria-checked={clickup?.enabled === true}
-              disabled={!clickUpReady || saving !== null}
+              disabled={!clickUpReady || saving}
               className={"settings-switch" + (clickup?.enabled ? " is-on" : "")}
               onClick={() =>
                 clickup &&
-                void save("clickup", () =>
+                void save(() =>
                   updateClickUpConfig({ enabled: !clickup.enabled }),
                 )
               }
@@ -248,38 +160,9 @@ export function IssueTrackersSettings({
           </li>
         ))}
       </ul>
-      <div className="config-preference-row issue-trackers-panels">
-        <div className="config-item-copy">
-          <strong id="issue-panels-label">Show issue panels in the sidebar</strong>
-          <span id="issue-panels-hint">
-            Adds Jira, ClickUp and Tasks entries to the tab bar and left panel
-            when an integration is enabled
-          </span>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-labelledby="issue-panels-label"
-          aria-describedby="issue-panels-hint"
-          aria-checked={jira?.show_issue_panels !== false}
-          disabled={!ready || saving !== null}
-          className={
-            "settings-switch" +
-            (jira?.show_issue_panels !== false ? " is-on" : "")
-          }
-          onClick={() =>
-            jira &&
-            void save("panels", () =>
-              updateJiraConfig({ show_issue_panels: !jira.show_issue_panels }),
-            )
-          }
-        >
-          <span />
-        </button>
-      </div>
-      {error || jiraError || clickupError ? (
+      {error || clickupError ? (
         <div className="configuration-error" role="alert">
-          <span>{error ?? jiraError ?? clickupError}</span>
+          <span>{error ?? clickupError}</span>
         </div>
       ) : null}
     </section>

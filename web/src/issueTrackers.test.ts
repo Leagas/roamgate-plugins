@@ -1,29 +1,31 @@
 import { expect, test } from "bun:test";
-import { DEFAULT_JIRA_PRESETS, type JiraConfigView } from "../../shared/jira";
-import { issuePanelsVisible, jiraPanelAvailable } from "./issueTrackers";
+import type { ClickUpConfigView } from "../../shared/clickup";
+import { clickUpPanelAvailable, issuePanelsVisible } from "./issueTrackers";
 
-const jira: JiraConfigView = {
+const clickup: ClickUpConfigView = {
   enabled: true,
-  show_issue_panels: true,
-  instance_type: "cloud",
-  site_url: "https://acme.atlassian.net",
-  cloud_id: "c",
-  default_project: null,
-  default_jql: "",
-  sync_back_status: "In Review",
-  presets: [...DEFAULT_JIRA_PRESETS],
-  auth: { state: "authenticated" },
+  token: { source: "settings" },
+  sprint: { list_id: "901", source: "settings", name: "Sprint 12" },
+  auth: { state: "authenticated", account: "Ada" },
 };
 
-test("Jira and Tasks UI is hidden unless Jira is enabled and panels are on (AC63)", () => {
-  expect(issuePanelsVisible(jira)).toBe(true);
-  expect(issuePanelsVisible({ ...jira, enabled: false })).toBe(false);
-  expect(issuePanelsVisible({ ...jira, show_issue_panels: false })).toBe(false);
+test("Tasks UI is hidden unless a tracker is enabled (AC63)", () => {
+  expect(issuePanelsVisible(clickup)).toBe(true);
+  expect(issuePanelsVisible({ ...clickup, enabled: false })).toBe(false);
   expect(issuePanelsVisible(null)).toBe(false);
 });
 
-test("the Jira panel also needs a working sign-in (AC28)", () => {
-  expect(jiraPanelAvailable(jira)).toBe(true);
-  expect(jiraPanelAvailable({ ...jira, auth: { state: "error" } })).toBe(false);
-  expect(jiraPanelAvailable({ ...jira, enabled: false })).toBe(false);
+test("the ClickUp panel needs a working token and a sprint", () => {
+  expect(clickUpPanelAvailable(clickup)).toBe(true);
+  expect(
+    clickUpPanelAvailable({ ...clickup, auth: { state: "error" } }),
+  ).toBe(false);
+  expect(
+    clickUpPanelAvailable({
+      ...clickup,
+      sprint: { list_id: null, source: null, name: null },
+    }),
+  ).toBe(false);
+  expect(clickUpPanelAvailable({ ...clickup, enabled: false })).toBe(false);
+  expect(clickUpPanelAvailable(null)).toBe(false);
 });

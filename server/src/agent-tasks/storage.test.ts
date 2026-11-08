@@ -21,23 +21,13 @@ function tempPath() {
 const task: AgentTask = {
   id: "t1",
   title: "Fix LMS back-button redirect",
-  prompt: "Implement SDS-1679",
-  preset_id: "implement",
+  prompt: "Fix the redirect after pressing Back",
   status: "running",
-  jira_key: "SDS-1679",
-  jira_issue: {
-    summary: "Back button",
-    type: "Bug",
-    status: "Selected for Development",
-    assignee: "Lloyd Leagas",
-  },
   connection_id: "local",
   workspace_id: "w1",
   agent: "claude",
   session: { tab_id: "tab-1", pane_id: "pane-1", terminal_id: "term-1" },
   started_at: "2026-11-04T00:00:00.000Z",
-  sync_back: true,
-  sync_result: null,
   last_error: null,
   created_at: "2026-11-04T00:00:00.000Z",
   updated_at: "2026-11-04T00:00:00.000Z",
@@ -47,7 +37,7 @@ test("tasks survive closing and reopening the database (AC3, AC4)", () => {
   const path = tempPath();
   const storage = openAgentTaskStorage(path);
   storage.put(task);
-  storage.put({ ...task, id: "t2", jira_key: null, jira_issue: null, session: null, created_at: "2026-11-03T00:00:00.000Z" });
+  storage.put({ ...task, id: "t2", session: null, created_at: "2026-11-03T00:00:00.000Z" });
   storage.close();
 
   const reopened = openAgentTaskStorage(path);
@@ -56,8 +46,6 @@ test("tasks survive closing and reopening the database (AC3, AC4)", () => {
     {
       ...task,
       id: "t2",
-      jira_key: null,
-      jira_issue: null,
       session: null,
       created_at: "2026-11-03T00:00:00.000Z",
     },
@@ -79,4 +67,31 @@ test("a database from a newer Roamgate is refused", () => {
   db.exec("PRAGMA user_version = 99");
   db.close();
   expect(() => openAgentTaskStorage(path)).toThrow("Unsupported");
+});
+
+test("a database with the old Jira columns still opens and saves", () => {
+  const path = tempPath();
+  const db = new Database(path, { create: true });
+  db.exec(`
+    CREATE TABLE agent_tasks (
+      id TEXT PRIMARY KEY, title TEXT NOT NULL, prompt TEXT NOT NULL,
+      preset_id TEXT, status TEXT NOT NULL, jira_key TEXT, jira_issue TEXT,
+      connection_id TEXT, workspace_id TEXT, agent TEXT, session TEXT,
+      started_at TEXT, sync_back INTEGER NOT NULL DEFAULT 0, sync_result TEXT,
+      last_error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
+    INSERT INTO agent_tasks (id, title, prompt, preset_id, status, jira_key,
+      sync_back, created_at, updated_at)
+    VALUES ('old', 'Old', 'p', 'implement', 'draft', 'SDS-1', 1,
+      '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z');
+    PRAGMA user_version = 1;
+  `);
+  db.close();
+
+  const storage = openAgentTaskStorage(path);
+  expect(storage.list().map((entry) => entry.id)).toEqual(["old"]);
+  expect(storage.list()[0]).not.toHaveProperty("jira_key");
+  storage.put(task);
+  expect(storage.list().map((entry) => entry.id)).toEqual(["t1", "old"]);
+  storage.close();
 });

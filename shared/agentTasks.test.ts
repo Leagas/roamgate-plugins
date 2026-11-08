@@ -4,7 +4,6 @@ import {
   agentTaskFilterCounts,
   agentTaskMatchesFilter,
   isAgentTaskSnapshot,
-  openTasksForIssue,
   type AgentTask,
   type AgentTaskStatus,
 } from "./agentTasks";
@@ -14,17 +13,12 @@ function task(status: AgentTaskStatus, extra: Partial<AgentTask> = {}) {
     id: `${status}-${Math.random()}`,
     title: "t",
     prompt: "p",
-    preset_id: null,
     status,
-    jira_key: null,
-    jira_issue: null,
     connection_id: null,
     workspace_id: null,
     agent: null,
     session: null,
     started_at: null,
-    sync_back: false,
-    sync_result: null,
     last_error: null,
     created_at: "2026-11-01T00:00:00.000Z",
     updated_at: "2026-11-01T00:00:00.000Z",
@@ -55,22 +49,6 @@ test("filters treat every unfinished status as open", () => {
 test("badge counts queued, running and needs review", () => {
   expect(activeAgentTaskCount(mockup)).toBe(3);
   expect(activeAgentTaskCount([task("draft"), task("done")])).toBe(0);
-});
-
-test("openTasksForIssue skips done tasks and other issues", () => {
-  const linked = task("running", {
-    jira_key: "SDS-1",
-    updated_at: "2026-11-02T00:00:00.000Z",
-  });
-  const tasks = [
-    task("done", { jira_key: "SDS-1" }),
-    task("queued", { jira_key: "SDS-2" }),
-    task("queued", { jira_key: "SDS-1" }),
-    linked,
-  ];
-  const result = openTasksForIssue(tasks, "SDS-1");
-  expect(result).toHaveLength(2);
-  expect(result[0]).toBe(linked);
 });
 
 test("isAgentTaskSnapshot rejects malformed pushes", () => {

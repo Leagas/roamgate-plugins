@@ -109,6 +109,15 @@ export function normalizeClickUpListId(value: unknown): string | null {
 }
 
 /** Closed and done statuses count as finished work. */
+/** "Ada Lovelace" -> "AL", for assignee avatars. */
+export function initialsFor(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "";
+  const first = parts[0][0] ?? "";
+  const last = parts.length > 1 ? (parts[parts.length - 1][0] ?? "") : "";
+  return `${first}${last}`.toUpperCase();
+}
+
 export function clickUpTaskDone(task: Pick<ClickUpTask, "status_type">) {
   return task.status_type === "closed" || task.status_type === "done";
 }

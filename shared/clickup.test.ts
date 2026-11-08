@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   clickUpTaskDone,
   clickUpTaskRef,
+  initialsFor,
   isClickUpAuthError,
   normalizeClickUpListId,
 } from "./clickup";
@@ -49,4 +50,10 @@ test("task helpers", () => {
   expect(clickUpTaskDone({ status_type: "custom" })).toBe(false);
   expect(isClickUpAuthError("ClickUp sign-in required: nope")).toBe(true);
   expect(isClickUpAuthError("Something else")).toBe(false);
+});
+
+test("initialsFor uses the first and last names", () => {
+  expect(initialsFor("Ada King Lovelace")).toBe("AL");
+  expect(initialsFor("Cher")).toBe("C");
+  expect(initialsFor("  ")).toBe("");
 });

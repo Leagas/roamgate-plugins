@@ -1,4 +1,4 @@
-.jira-panel {
+.issue-panel {
   /* Width (right dock) or height (bottom dock) comes from the resizer (AC29). */
   flex: 0 0 auto;
   min-width: 0;
@@ -13,30 +13,30 @@
   font-size: 12px;
 }
 
-.jira-panel-dock-right {
+.issue-panel-dock-right {
   max-width: calc(100% - 487px);
 }
 
-.jira-panel-dock-bottom {
+.issue-panel-dock-bottom {
   max-height: calc(100% - 247px);
 }
 
 /* Bottom dock stacks the terminal above the panel. */
-.workspace-surfaces.has-jira.jira-dock-bottom:not(.is-jira-expanded) {
+.workspace-surfaces.has-issue-panel.issue-dock-bottom:not(.is-issue-panel-expanded) {
   flex-direction: column;
 }
 
-.workspace-surfaces.jira-dock-bottom:not(.is-jira-expanded) > .workspace-stage {
+.workspace-surfaces.issue-dock-bottom:not(.is-issue-panel-expanded) > .workspace-stage {
   flex: 1 1 auto;
   min-height: 0;
 }
 
-.workspace-surfaces.jira-dock-bottom:not(.is-jira-expanded) > .jira-panel {
+.workspace-surfaces.issue-dock-bottom:not(.is-issue-panel-expanded) > .issue-panel {
   width: 100%;
 }
 
 /* Same look and feel as the Inspector's resizer; the surfaces' gap gives it room. */
-.jira-panel-resizer {
+.issue-panel-resizer {
   position: relative;
   z-index: 5;
   flex: 0 0 7px;
@@ -46,38 +46,38 @@
   transition: background 120ms ease;
 }
 
-.jira-panel-resizer-right {
+.issue-panel-resizer-right {
   cursor: col-resize;
 }
 
-.jira-panel-resizer-bottom {
+.issue-panel-resizer-bottom {
   cursor: row-resize;
 }
 
-.jira-panel-resizer:hover,
-.jira-panel-resizer:focus-visible {
+.issue-panel-resizer:hover,
+.issue-panel-resizer:focus-visible {
   outline: none;
   background: var(--accent-hover);
 }
 
-.workspace-surfaces.is-jira-expanded > .jira-panel-resizer {
+.workspace-surfaces.is-issue-panel-expanded > .issue-panel-resizer {
   display: none;
 }
 
 /* Pop out: the panel fills the workspace area (AC31). */
-.workspace-surfaces.is-jira-expanded > .workspace-stage {
+.workspace-surfaces.is-issue-panel-expanded > .workspace-stage {
   display: none;
 }
 
-.workspace-surfaces.is-jira-expanded > .jira-panel {
+.workspace-surfaces.is-issue-panel-expanded > .issue-panel {
   flex: 1 1 auto;
 }
 
-.workspace-surfaces.has-jira {
+.workspace-surfaces.has-issue-panel {
   flex-wrap: nowrap;
 }
 
-.jira-panel-head {
+.issue-panel-head {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -85,22 +85,22 @@
   border-bottom: 1px solid var(--border-soft);
 }
 
-.jira-panel-head h2 {
+.issue-panel-head h2 {
   margin: 0;
   color: var(--text-strong);
   font-size: 14px;
 }
 
-.jira-panel-site,
-.jira-panel-count {
+.issue-panel-site,
+.issue-panel-count {
   color: var(--muted);
 }
 
-.jira-panel-spacer {
+.issue-panel-spacer {
   flex: 1;
 }
 
-.jira-panel .jira-icon-button {
+.issue-panel .issue-panel-icon-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -111,45 +111,30 @@
   color: var(--muted);
 }
 
-.jira-panel .jira-icon-button:hover {
+.issue-panel .issue-panel-icon-button:hover {
   color: var(--text);
 }
 
-.jira-panel button {
+.issue-panel button {
   min-height: 28px;
   font-size: 12px;
 }
 
-.jira-jql-toggle,
-.jira-filter {
+.issue-panel-filter {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 3px 10px;
 }
 
-.jira-panel .jira-jql-toggle.is-active,
-.jira-panel .jira-filter.is-set,
-.jira-assignee.is-set .themed-select-trigger {
+.issue-panel .issue-panel-filter.is-set,
+.issue-panel-assignee.is-set .themed-select-trigger {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent);
 }
 
-.jira-jql-editor {
-  display: flex;
-  gap: 8px;
-  padding: 10px 12px 0;
-}
-
-.jira-jql-editor textarea {
-  flex: 1;
-  min-width: 0;
-  resize: vertical;
-  font-family: var(--font-mono, ui-monospace, monospace);
-}
-
-.jira-filters {
+.issue-panel-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -158,11 +143,7 @@
   border-bottom: 1px solid var(--border-soft);
 }
 
-.jira-filters[aria-disabled="true"] {
-  opacity: 0.55;
-}
-
-.jira-search {
+.issue-panel-search {
   display: flex;
   flex: 1 1 180px;
   align-items: center;
@@ -175,7 +156,7 @@
   color: var(--muted);
 }
 
-.jira-search input {
+.issue-panel-search input {
   flex: 1;
   min-width: 0;
   border: none;
@@ -183,27 +164,17 @@
   box-shadow: none;
 }
 
-.jira-filter-select {
+.issue-panel-filter-select {
   max-width: 190px;
 }
 
-.jira-assignee {
+.issue-panel-assignee {
   display: inline-flex;
   align-items: center;
   gap: 2px;
 }
 
-.jira-panel .jira-filter-clear {
-  width: 24px;
-  min-height: 24px;
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
-  color: var(--muted);
-}
-
-.jira-multiselect,
-.jira-views {
+.issue-panel-multiselect {
   display: grid;
   gap: 2px;
   min-width: 200px;
@@ -213,7 +184,7 @@
   font-size: 12px;
 }
 
-.jira-multiselect label {
+.issue-panel-multiselect label {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -222,17 +193,16 @@
   cursor: pointer;
 }
 
-.jira-multiselect label:hover {
+.issue-panel-multiselect label:hover {
   background: var(--border-soft);
 }
 
-.jira-multiselect-empty {
+.issue-panel-multiselect-empty {
   margin: 4px 6px;
   color: var(--muted);
 }
 
-.jira-multiselect-clear,
-.jira-views-save {
+.issue-panel-multiselect-clear {
   justify-self: start;
   display: inline-flex;
   align-items: center;
@@ -242,32 +212,7 @@
   font-size: 11px;
 }
 
-.jira-view-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.jira-view-row > button:first-child {
-  flex: 1;
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  border: none;
-  background: transparent;
-  box-shadow: none;
-  text-align: left;
-}
-
-.jira-view-row > button:first-child:hover {
-  background: var(--border-soft);
-}
-
-.jira-view-row small {
-  color: var(--muted);
-}
-
-.jira-panel-error {
+.issue-panel-error {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -281,11 +226,11 @@
   overflow-wrap: anywhere;
 }
 
-.jira-panel-error span {
+.issue-panel-error span {
   flex: 1 1 200px;
 }
 
-.jira-issue-list {
+.issue-panel-list {
   list-style: none;
   flex: 1 1 auto;
   min-height: 0;
@@ -294,16 +239,16 @@
   overflow: auto;
 }
 
-.jira-issue-list[aria-busy="true"] {
+.issue-panel-list[aria-busy="true"] {
   opacity: 0.7;
 }
 
-.jira-issue-empty {
+.issue-panel-empty {
   padding: 16px 12px;
   color: var(--muted);
 }
 
-.jira-issue {
+.issue-panel-row {
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -311,19 +256,14 @@
   border-bottom: 1px solid var(--border-soft);
 }
 
-.jira-issue.is-linked {
-  background: color-mix(in srgb, var(--accent-soft) 45%, transparent);
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-.jira-issue-main {
+.issue-panel-row-main {
   display: grid;
   flex: 1;
   gap: 5px;
   min-width: 0;
 }
 
-.jira-issue-meta {
+.issue-panel-row-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -332,32 +272,18 @@
   font-size: 11px;
 }
 
-.jira-issue-meta code {
+.issue-panel-row-meta code {
   color: var(--muted);
 }
 
-.jira-issue-meta [data-type="bug"] {
-  color: var(--danger-text);
-}
-
-.jira-issue-summary {
+.issue-panel-row-summary {
   color: var(--text-strong);
   font-size: 13px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.jira-issue-task-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 6px;
-  border: 1px solid var(--accent);
-  border-radius: 5px;
-  color: var(--accent);
-}
-
-.jira-status-pill {
+.issue-panel-status-pill {
   padding: 1px 7px;
   border: 1px solid var(--border);
   border-radius: 5px;
@@ -365,17 +291,7 @@
   font-weight: 600;
 }
 
-.jira-status-pill[data-category="indeterminate"] {
-  border-color: var(--blue);
-  color: var(--info-text);
-}
-
-.jira-status-pill[data-category="done"] {
-  border-color: var(--success-text);
-  color: var(--success-text);
-}
-
-.jira-avatar {
+.issue-panel-avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -388,18 +304,18 @@
   font-weight: 700;
 }
 
-.jira-issue-actions {
+.issue-panel-row-actions {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   gap: 6px;
 }
 
-.jira-issue-actions a.jira-icon-button {
+.issue-panel-row-actions a.issue-panel-icon-button {
   border: 1px solid var(--border);
 }
 
-.jira-panel .jira-add-task {
+.issue-panel .issue-panel-add-task {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -407,21 +323,11 @@
   color: var(--accent);
 }
 
-.jira-panel-footer {
+.issue-panel-footer {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
   border-top: 1px solid var(--border-soft);
   color: var(--muted);
-}
-
-.jira-panel-footer button {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 8px;
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
 }

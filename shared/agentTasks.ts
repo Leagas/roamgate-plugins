@@ -18,40 +18,22 @@ export const AGENT_TASK_STATUS_LABELS: Record<AgentTaskStatus, string> = {
   done: "Done",
 };
 
-export type AgentTaskIssue = {
-  summary: string;
-  type: string;
-  status: string;
-  assignee: string | null;
-};
-
 export type AgentTaskSession = {
   tab_id: string;
   pane_id: string;
   terminal_id: string;
 };
 
-export type AgentTaskSyncResult = {
-  ok: boolean;
-  at: string;
-  error?: string;
-};
-
 export type AgentTask = {
   id: string;
   title: string;
   prompt: string;
-  preset_id: string | null;
   status: AgentTaskStatus;
-  jira_key: string | null;
-  jira_issue: AgentTaskIssue | null;
   connection_id: string | null;
   workspace_id: string | null;
   agent: string | null;
   session: AgentTaskSession | null;
   started_at: string | null;
-  sync_back: boolean;
-  sync_result: AgentTaskSyncResult | null;
   last_error: string | null;
   created_at: string;
   updated_at: string;
@@ -90,16 +72,6 @@ export function activeAgentTaskCount(
       task.status === "running" ||
       task.status === "needs_review",
   ).length;
-}
-
-/** Open tasks linked to a Jira issue, newest first. */
-export function openTasksForIssue(
-  tasks: readonly AgentTask[],
-  key: string,
-): AgentTask[] {
-  return tasks
-    .filter((task) => task.jira_key === key && task.status !== "done")
-    .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 }
 
 export function isAgentTaskSnapshot(value: unknown): value is AgentTaskSnapshot {

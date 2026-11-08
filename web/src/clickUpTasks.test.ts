@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ClickUpTask } from "../../shared/clickup";
-import { renderJiraTemplate } from "../../shared/jira";
 import {
   clickUpStatuses,
-  clickUpTemplateIssue,
   defaultClickUpPrompt,
   filterClickUpTasks,
 } from "./clickUpTasks";
@@ -109,15 +107,7 @@ test("clickUpStatuses keeps first-seen order", () => {
   ]);
 });
 
-test("presets render with ClickUp task values", () => {
-  const issue = clickUpTemplateIssue(tasks[1]);
-  expect(
-    renderJiraTemplate(
-      "{{issue.key}} {{issue.summary}} {{issue.assignee}} {{issue.url}}",
-      issue,
-    ),
-  ).toBe("DEV-7 Add billing Ada https://app.clickup.com/t/1");
-  expect(issue.status_category).toBe("indeterminate");
+test("the default prompt names the task and links it", () => {
   expect(defaultClickUpPrompt(tasks[0])).toBe(
     "Work on ClickUp task #a: Fix login.\n\nTask: https://app.clickup.com/t/1",
   );

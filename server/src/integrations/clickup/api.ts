@@ -1,10 +1,10 @@
 import {
   CLICKUP_AUTH_ERROR_PREFIX,
+  initialsFor,
   type ClickUpSprint,
   type ClickUpStatusType,
   type ClickUpTask,
 } from "../../../../shared/clickup";
-import { initialsFor } from "../../../../shared/jira";
 
 export const CLICKUP_API_BASE = "https://api.clickup.com/api/v2";
 /** ClickUp returns at most 100 tasks per page. */

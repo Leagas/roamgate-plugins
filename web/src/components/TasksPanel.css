@@ -140,10 +140,6 @@
   color: var(--danger-text);
 }
 
-.task-copy > .task-row-sync {
-  color: var(--success-text);
-}
-
 .task-row-menu {
   position: relative;
 }

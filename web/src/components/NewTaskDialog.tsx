@@ -1,39 +1,27 @@
-import { Plus, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentTask } from "../../../shared/agentTasks";
-import {
-  renderJiraTemplate,
-  type JiraIssue,
-  type JiraPreset,
-  type JiraSearchResult,
-} from "../../../shared/jira";
 import {
   parseAgentIntegrations,
   type AgentIntegration,
 } from "../agentIntegrations";
 import { clickUpTaskRef } from "../../../shared/clickup";
-import { clickUpTemplateIssue, defaultClickUpPrompt } from "../clickUpTasks";
+import { defaultClickUpPrompt } from "../clickUpTasks";
 import {
-  callJira,
   callTasks,
-  jiraPanelAvailable,
   runAgentTask,
-  useIssueTrackers,
   type NewTaskRequest,
 } from "../issueTrackers";
 import { useStoreSelector } from "../store";
 import { useConnectionClient } from "../useConnectionClient";
 import { CloseButton } from "./CloseButton";
 import { focusDialogElement } from "./dialogFocus";
-import { JiraPresetIcon } from "./JiraPresetIcon";
 import { ThemedSelect } from "./ThemedSelect";
 import "./NewTaskDialog.css";
 
 export type NewTaskEdit = { task: AgentTask };
 type StartMode = "queue" | "now";
-const CUSTOM = "custom";
 
-/** Pure form rules, exported for tests (AC53, AC55, AC60). */
+/** Pure form rules, exported for tests (AC60). */
 export function canCreateTask(form: {
   title: string;
   prompt: string;
@@ -46,35 +34,6 @@ export function canCreateTask(form: {
   return true;
 }
 
-export function presetPrompt(
-  preset: JiraPreset | undefined,
-  issue: JiraIssue | null,
-): string | null {
-  return preset ? renderJiraTemplate(preset.template, issue) : null;
-}
-
-export function syncBackHint(status: string): string {
-  return `Comment on the issue and move it to ${status} when the task completes`;
-}
-
-function issueFromTask(task: AgentTask): JiraIssue | null {
-  if (!task.jira_key) return null;
-  return {
-    key: task.jira_key,
-    summary: task.jira_issue?.summary ?? "",
-    description: "",
-    type: task.jira_issue?.type ?? "",
-    status: task.jira_issue?.status ?? "",
-    status_category: "new",
-    priority: null,
-    assignee: task.jira_issue?.assignee
-      ? { name: task.jira_issue.assignee, initials: "" }
-      : null,
-    updated_at: "",
-    url: "",
-  };
-}
-
 /** New task / Edit task dialog (AC50–AC60). */
 export function NewTaskDialog({
   request,
@@ -85,41 +44,18 @@ export function NewTaskDialog({
   edit?: NewTaskEdit;
   onClose: () => void;
 }) {
-  const { jira } = useIssueTrackers();
   const client = useConnectionClient();
   const workspaces = useStoreSelector((state) => state.workspaces);
   const editing = edit?.task ?? null;
-  const presets = jira?.presets ?? [];
 
-  const [mode, setMode] = useState<"jira" | "blank">(
-    editing ? (editing.jira_key ? "jira" : "blank") : (request?.mode ?? "blank"),
-  );
-  const [issue, setIssue] = useState<JiraIssue | null>(
-    editing ? issueFromTask(editing) : (request?.issue ?? null),
-  );
-  // A ClickUp task prefills a blank task; presets render its values, but it
-  // is not linked to the task (no sync-back).
+  // A ClickUp task prefills the form; the task is not linked to it.
   const clickUpTask = editing ? null : (request?.clickup ?? null);
-  const clickUpIssue = useMemo(
-    () => (clickUpTask ? clickUpTemplateIssue(clickUpTask) : null),
-    [clickUpTask],
-  );
-  const templateIssue = mode === "jira" ? issue : clickUpIssue;
-  const initialTemplate = issue ?? clickUpIssue;
-  const initialPreset =
-    editing?.preset_id ??
-    (initialTemplate && presets[0] ? presets[0].id : CUSTOM);
-  const [presetId, setPresetId] = useState<string>(initialPreset);
   const [title, setTitle] = useState(
-    editing?.title ?? issue?.summary ?? clickUpTask?.name ?? "",
+    editing?.title ?? clickUpTask?.name ?? "",
   );
   const [prompt, setPrompt] = useState(
     () =>
       editing?.prompt ??
-      presetPrompt(
-        presets.find((preset) => preset.id === initialPreset),
-        initialTemplate,
-      ) ??
       (clickUpTask ? defaultClickUpPrompt(clickUpTask) : ""),
   );
   const [workspaceId, setWorkspaceId] = useState(
@@ -129,13 +65,9 @@ export function NewTaskDialog({
   );
   const [agent, setAgent] = useState(editing?.agent ?? "");
   const [start, setStart] = useState<StartMode>("queue");
-  const [syncBack, setSyncBack] = useState(editing?.sync_back ?? false);
   const [agents, setAgents] = useState<AgentIntegration[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<JiraIssue[] | null>(null);
-  const [searching, setSearching] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => focusDialogElement(dialogRef.current), []);
@@ -178,51 +110,6 @@ export function NewTaskDialog({
     [workspaces],
   );
 
-  const choosePreset = (id: string) => {
-    setPresetId(id);
-    const rendered = presetPrompt(
-      presets.find((preset) => preset.id === id),
-      templateIssue,
-    );
-    // "+ Custom" keeps whatever is typed (AC53).
-    if (rendered !== null) setPrompt(rendered);
-  };
-
-  const chooseIssue = (next: JiraIssue | null) => {
-    setIssue(next);
-    setResults(null);
-    setQuery("");
-    if (!next) {
-      setSyncBack(false);
-      return;
-    }
-    if (!title.trim()) setTitle(next.summary);
-    const preset =
-      presets.find((entry) => entry.id === presetId) ?? presets[0];
-    if (preset) {
-      setPresetId(preset.id);
-      setPrompt(renderJiraTemplate(preset.template, next));
-    }
-  };
-
-  const search = async () => {
-    const text = query.trim();
-    if (!text) return;
-    setSearching(true);
-    setError(null);
-    try {
-      const result = await callJira<JiraSearchResult>("search", {
-        filters: { text, sort: { field: "updated", dir: "desc" } },
-      });
-      setResults(result.issues);
-    } catch (cause) {
-      setError((cause as Error).message);
-    } finally {
-      setSearching(false);
-    }
-  };
-
-  const linkedIssue = mode === "jira" ? issue : null;
   const valid = canCreateTask({ title, prompt, start, workspaceId, agent });
 
   const submit = async (draft: boolean) => {
@@ -233,11 +120,9 @@ export function NewTaskDialog({
     const fields = {
       title,
       prompt,
-      preset_id: presetId === CUSTOM ? null : presetId,
       connection_id: client.connectionId,
       workspace_id: workspaceId || null,
       agent: agent || null,
-      sync_back: !!linkedIssue && syncBack,
     };
     try {
       let task: AgentTask;
@@ -250,15 +135,6 @@ export function NewTaskDialog({
         task = await callTasks("create", {
           ...fields,
           status: draft ? "draft" : "queued",
-          jira_key: linkedIssue?.key ?? null,
-          jira_issue: linkedIssue
-            ? {
-                summary: linkedIssue.summary,
-                type: linkedIssue.type,
-                status: linkedIssue.status,
-                assignee: linkedIssue.assignee?.name ?? null,
-              }
-            : null,
         });
       }
       onClose();
@@ -269,8 +145,6 @@ export function NewTaskDialog({
       setBusy(false);
     }
   };
-
-  const jiraReady = jiraPanelAvailable(jira);
 
   return (
     <div className="modal-backdrop" onMouseDown={() => !busy && onClose()}>
@@ -293,98 +167,6 @@ export function NewTaskDialog({
           <CloseButton onClick={onClose} />
         </div>
 
-        {!editing ? (
-          <div className="new-task-modes" role="radiogroup" aria-label="Start from">
-            {(
-              [
-                ["jira", "From Jira issue"],
-                ["blank", "Blank task"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={mode === value}
-                className={mode === value ? "is-active" : ""}
-                disabled={value === "jira" && !jiraReady && !issue}
-                onClick={() => {
-                  setMode(value);
-                  if (value === "blank") setSyncBack(false);
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        ) : null}
-
-        {mode === "jira" ? (
-          issue ? (
-            <div className="new-task-issue">
-              <span className="new-task-issue-mark" aria-hidden="true">
-                J
-              </span>
-              <div className="new-task-issue-copy">
-                <strong>
-                  <code>{issue.key}</code> {issue.summary}
-                </strong>
-                <span>
-                  {[issue.type, issue.status, issue.assignee?.name ?? "Unassigned"]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              </div>
-              {!editing ? (
-                <button
-                  type="button"
-                  className="new-task-icon-button"
-                  aria-label="Unlink issue"
-                  title="Unlink issue"
-                  onClick={() => {
-                    chooseIssue(null);
-                    setMode("blank");
-                  }}
-                >
-                  <span aria-hidden="true">×</span>
-                </button>
-              ) : null}
-            </div>
-          ) : (
-            <div className="new-task-issue-search">
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void search();
-                }}
-              >
-                <Search size={14} aria-hidden="true" />
-                <input
-                  aria-label="Search Jira issues"
-                  placeholder="Search key or text..."
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-                <button type="submit" disabled={searching || !query.trim()}>
-                  {searching ? "Searching..." : "Search"}
-                </button>
-              </form>
-              {results ? (
-                <ul className="new-task-issue-results">
-                  {results.length === 0 ? <li>No matching issues.</li> : null}
-                  {results.map((result) => (
-                    <li key={result.key}>
-                      <button type="button" onClick={() => chooseIssue(result)}>
-                        <code>{result.key}</code> {result.summary}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          )
-        ) : null}
-
         <label className="new-task-field">
           <span>Title</span>
           <input
@@ -393,34 +175,6 @@ export function NewTaskDialog({
             onChange={(event) => setTitle(event.target.value)}
           />
         </label>
-
-        <div className="new-task-field">
-          <span id="new-task-preset">Preset</span>
-          <div className="new-task-presets" role="radiogroup" aria-labelledby="new-task-preset">
-            {presets.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                role="radio"
-                aria-checked={presetId === preset.id}
-                title={preset.hint}
-                className={presetId === preset.id ? "is-active" : ""}
-                onClick={() => choosePreset(preset.id)}
-              >
-                <JiraPresetIcon icon={preset.icon} size={13} /> {preset.label}
-              </button>
-            ))}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={presetId === CUSTOM}
-              className={presetId === CUSTOM ? "is-active" : ""}
-              onClick={() => choosePreset(CUSTOM)}
-            >
-              <Plus size={13} aria-hidden="true" /> Custom
-            </button>
-          </div>
-        </div>
 
         <label className="new-task-field">
           <span>Prompt</span>
@@ -474,28 +228,6 @@ export function NewTaskDialog({
           </div>
         </div>
 
-        {linkedIssue ? (
-          <div className="new-task-sync">
-            <div>
-              <strong id="new-task-sync-label">Sync back to Jira</strong>
-              <span id="new-task-sync-hint">
-                {syncBackHint(jira?.sync_back_status ?? "In Review")}
-              </span>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-labelledby="new-task-sync-label"
-              aria-describedby="new-task-sync-hint"
-              aria-checked={syncBack}
-              className={"settings-switch" + (syncBack ? " is-on" : "")}
-              onClick={() => setSyncBack(!syncBack)}
-            >
-              <span />
-            </button>
-          </div>
-        ) : null}
-
         {error ? (
           <div className="configuration-error" role="alert">
             <span>{error}</span>
@@ -504,11 +236,7 @@ export function NewTaskDialog({
 
         <div className="modal-actions new-task-actions">
           <span className="new-task-linked">
-            {linkedIssue
-              ? `Linked to ${linkedIssue.key}`
-              : clickUpTask && mode === "blank"
-                ? `From ClickUp ${clickUpTaskRef(clickUpTask)}`
-                : ""}
+            {clickUpTask ? `From ClickUp ${clickUpTaskRef(clickUpTask)}` : ""}
           </span>
           <button
             type="button"

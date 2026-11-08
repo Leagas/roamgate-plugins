@@ -29,17 +29,15 @@ import {
   requestClickUpSettings,
   setClickUpPanelExpanded,
   setClickUpPanelOpen,
-  setJiraDock,
+  setIssueDock,
   useIssueTrackers,
 } from "../issueTrackers";
 import { relativeAge } from "../issueTrackerFormat";
-import { jiraDockSize } from "../jiraDock";
+import { issueDockSize } from "../issueDock";
 import { formatUiDate } from "../uiLocale";
 import { CloseButton } from "./CloseButton";
-import { JiraPanelResizer, MultiSelect } from "./JiraIssuesPanel";
+import { IssuePanelResizer, MultiSelect } from "./IssuePanel";
 import { ThemedSelect } from "./ThemedSelect";
-// The ClickUp panel shares the Jira panel's dock, layout and row styles.
-import "./JiraIssuesPanel.css";
 import "./IssueTrackerTopbar.css";
 import "./ClickUpTasksPanel.css";
 
@@ -56,8 +54,8 @@ function safeColor(value: string | null): string | undefined {
 
 /** Tasks from the configured ClickUp sprint, docked beside the terminal. */
 export function ClickUpTasksPanel() {
-  const { clickup, jiraPanelExpanded: expanded, jiraDock } = useIssueTrackers();
-  const dockSize = jiraDockSize(jiraDock);
+  const { clickup, issuePanelExpanded: expanded, issueDock } = useIssueTrackers();
+  const dockSize = issueDockSize(issueDock);
   const listId = clickup?.sprint.list_id ?? null;
   const userId = clickup?.auth.user_id ?? null;
   const [includeClosed, setIncludeClosed] = useState(false);
@@ -128,35 +126,35 @@ export function ClickUpTasksPanel() {
   return (
     <>
       {!expanded ? (
-        <JiraPanelResizer
-          dock={jiraDock.dock}
+        <IssuePanelResizer
+          dock={issueDock.dock}
           size={dockSize}
           label="ClickUp sprint"
         />
       ) : null}
       <aside
-        className={`jira-panel clickup-panel jira-panel-dock-${jiraDock.dock} ${expanded ? "is-expanded" : ""}`}
+        className={`issue-panel clickup-panel issue-panel-dock-${issueDock.dock} ${expanded ? "is-expanded" : ""}`}
         aria-label="ClickUp sprint tasks"
         style={
           expanded
             ? undefined
-            : jiraDock.dock === "right"
+            : issueDock.dock === "right"
               ? { width: dockSize }
               : { height: dockSize }
         }
       >
-        <div className="jira-panel-head">
+        <div className="issue-panel-head">
           <span className="clickup-mark clickup-mark-panel" aria-hidden="true">
             C
           </span>
           <h2>ClickUp sprint</h2>
           {sprintName ? (
-            <span className="jira-panel-site" title={sprintName}>
+            <span className="issue-panel-site" title={sprintName}>
               · {sprintName}
             </span>
           ) : null}
-          <span className="jira-panel-spacer" />
-          <span className="jira-panel-count" aria-live="polite">
+          <span className="issue-panel-spacer" />
+          <span className="issue-panel-count" aria-live="polite">
             {loading
               ? "Loading..."
               : tasks.length === all.length
@@ -165,7 +163,7 @@ export function ClickUpTasksPanel() {
           </span>
           <button
             type="button"
-            className="jira-icon-button"
+            className="issue-panel-icon-button"
             aria-label="Refresh tasks"
             title="Refresh tasks"
             disabled={loading}
@@ -176,20 +174,20 @@ export function ClickUpTasksPanel() {
           {!expanded ? (
             <button
               type="button"
-              className="jira-icon-button"
+              className="issue-panel-icon-button"
               title={
-                jiraDock.dock === "right" ? "Dock at bottom" : "Dock at right"
+                issueDock.dock === "right" ? "Dock at bottom" : "Dock at right"
               }
               aria-label={
-                jiraDock.dock === "right"
+                issueDock.dock === "right"
                   ? "Dock ClickUp sprint at bottom"
                   : "Dock ClickUp sprint at right"
               }
               onClick={() =>
-                setJiraDock(jiraDock.dock === "right" ? "bottom" : "right")
+                setIssueDock(issueDock.dock === "right" ? "bottom" : "right")
               }
             >
-              {jiraDock.dock === "right" ? (
+              {issueDock.dock === "right" ? (
                 <PanelBottom size={14} aria-hidden="true" />
               ) : (
                 <PanelRight size={14} aria-hidden="true" />
@@ -198,7 +196,7 @@ export function ClickUpTasksPanel() {
           ) : null}
           <button
             type="button"
-            className="jira-icon-button"
+            className="issue-panel-icon-button"
             aria-label={
               expanded ? "Dock ClickUp sprint" : "Expand ClickUp sprint"
             }
@@ -221,8 +219,8 @@ export function ClickUpTasksPanel() {
           />
         </div>
 
-        <div className="jira-filters">
-          <label className="jira-search">
+        <div className="issue-panel-filters">
+          <label className="issue-panel-search">
             <Search size={13} aria-hidden="true" />
             <input
               aria-label="Search tasks"
@@ -240,10 +238,10 @@ export function ClickUpTasksPanel() {
             }
           />
           <div
-            className={`jira-assignee ${filters.assignee && filters.assignee !== "any" ? "is-set" : ""}`}
+            className={`issue-panel-assignee ${filters.assignee && filters.assignee !== "any" ? "is-set" : ""}`}
           >
             <ThemedSelect
-              className="jira-filter-select"
+              className="issue-panel-filter-select"
               aria-label="Assignee"
               value={filters.assignee ?? "any"}
               options={[
@@ -257,7 +255,7 @@ export function ClickUpTasksPanel() {
             />
           </div>
           <ThemedSelect
-            className="jira-filter-select"
+            className="issue-panel-filter-select"
             aria-label="Sort by"
             icon={<ArrowDownWideNarrow size={13} aria-hidden="true" />}
             value={filters.sort ?? "updated"}
@@ -271,7 +269,7 @@ export function ClickUpTasksPanel() {
           />
           <button
             type="button"
-            className={`jira-filter ${includeClosed ? "is-set" : ""}`}
+            className={`issue-panel-filter ${includeClosed ? "is-set" : ""}`}
             aria-pressed={includeClosed}
             title="Include closed tasks"
             onClick={() => setIncludeClosed((value) => !value)}
@@ -281,7 +279,7 @@ export function ClickUpTasksPanel() {
         </div>
 
         {error ? (
-          <div className="jira-panel-error" role="alert">
+          <div className="issue-panel-error" role="alert">
             <span>{error}</span>
             <button type="button" onClick={() => void load()}>
               Retry
@@ -294,9 +292,9 @@ export function ClickUpTasksPanel() {
           </div>
         ) : null}
 
-        <ul className="jira-issue-list" aria-busy={loading}>
+        <ul className="issue-panel-list" aria-busy={loading}>
           {!loading && !error && tasks.length === 0 ? (
-            <li className="jira-issue-empty">
+            <li className="issue-panel-empty">
               {all.length ? "No tasks match." : "This sprint has no tasks."}
             </li>
           ) : null}
@@ -305,14 +303,14 @@ export function ClickUpTasksPanel() {
           ))}
         </ul>
 
-        <div className="jira-panel-footer">
+        <div className="issue-panel-footer">
           <span>{dates || (sprint?.folder ?? "")}</span>
           {result?.truncated ? (
             <span className="clickup-truncated">
               Showing the first {all.length} tasks
             </span>
           ) : null}
-          <span className="jira-panel-spacer" />
+          <span className="issue-panel-spacer" />
           {sprint?.url ? (
             <a href={sprint.url} target="_blank" rel="noopener noreferrer">
               Open sprint in ClickUp{" "}
@@ -329,9 +327,9 @@ function TaskRow({ task }: { task: ClickUpTask }) {
   const ref = clickUpTaskRef(task);
   const color = safeColor(task.status_color);
   return (
-    <li className={`jira-issue ${clickUpTaskDone(task) ? "is-done" : ""}`}>
-      <div className="jira-issue-main">
-        <div className="jira-issue-meta">
+    <li className={`issue-panel-row ${clickUpTaskDone(task) ? "is-done" : ""}`}>
+      <div className="issue-panel-row-main">
+        <div className="issue-panel-row-meta">
           <code>{ref}</code>
           {task.parent ? <span>subtask</span> : null}
           {task.priority ? (
@@ -346,10 +344,10 @@ function TaskRow({ task }: { task: ClickUpTask }) {
             </span>
           ))}
         </div>
-        <strong className="jira-issue-summary">{task.name}</strong>
-        <div className="jira-issue-meta">
+        <strong className="issue-panel-row-summary">{task.name}</strong>
+        <div className="issue-panel-row-meta">
           <span
-            className="jira-status-pill clickup-status"
+            className="issue-panel-status-pill clickup-status"
             style={
               color
                 ? ({ "--clickup-status": color } as React.CSSProperties)
@@ -361,7 +359,7 @@ function TaskRow({ task }: { task: ClickUpTask }) {
           {task.assignees.map((person) => (
             <span
               key={person.id || person.name}
-              className="jira-avatar"
+              className="issue-panel-avatar"
               title={person.name}
             >
               {person.initials}
@@ -373,10 +371,10 @@ function TaskRow({ task }: { task: ClickUpTask }) {
           ) : null}
         </div>
       </div>
-      <div className="jira-issue-actions">
+      <div className="issue-panel-row-actions">
         {task.url ? (
           <a
-            className="jira-icon-button"
+            className="issue-panel-icon-button"
             href={task.url}
             target="_blank"
             rel="noopener noreferrer"
@@ -388,9 +386,9 @@ function TaskRow({ task }: { task: ClickUpTask }) {
         ) : null}
         <button
           type="button"
-          className="jira-add-task"
+          className="issue-panel-add-task"
           onClick={() =>
-            openNewTask({ issue: null, mode: "blank", clickup: task })
+            openNewTask({ clickup: task })
           }
         >
           <Plus size={13} aria-hidden="true" /> Task

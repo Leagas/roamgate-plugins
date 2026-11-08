@@ -225,7 +225,6 @@ environment file. `roamgate --help` lists everything.
 | `ROAMGATE_SETTINGS_PATH`                               | GUI settings file (one per bridge)                                                              |
 | `ROAMGATE_CONNECTIONS_PATH`                            | Connection profiles file                                                                        |
 | `ROAMGATE_ASSISTANT_DIR`                               | Ranger data directory                                                                           |
-| `ROAMGATE_JIRA_CREDENTIALS_PATH`                       | Jira OAuth credential file (default `jira-credentials.json` in the data directory)              |
 | `ROAMGATE_CLICKUP_TOKEN`                               | ClickUp access token; overrides one entered in the browser ([ClickUp](#clickup))                |
 | `ROAMGATE_CLICKUP_SPRINT`                              | ClickUp sprint list ID or URL; overrides the browser's choice ([ClickUp](#clickup))             |
 | `ROAMGATE_CLICKUP_CREDENTIALS_PATH`                    | Token entered in the browser (default `clickup-credentials.json` in the data directory)         |

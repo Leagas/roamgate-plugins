@@ -121,15 +121,11 @@ import { requestClosePane, requestCloseTab, TabBar } from "./components/TabBar";
 import type { TerminalWorkspaceFileRequest } from "./components/TerminalView";
 import { WorkspaceTree } from "./components/WorkspaceTree";
 import { IssueTrackerTopbar } from "./components/IssueTrackerTopbar";
-import { JiraIssuesPanel } from "./components/JiraIssuesPanel";
-import { NewTaskDialog } from "./components/NewTaskDialog";
 import { TasksPanel } from "./components/TasksPanel";
 import {
   closeNewTask,
   clickUpPanelAvailable,
-  jiraPanelAvailable,
   toggleClickUpPanel,
-  toggleJiraPanel,
   useIssueTrackers,
 } from "./issueTrackers";
 import { CreateWorkspaceDialog } from "./components/CreateWorkspaceDialog";
@@ -245,7 +241,13 @@ const MobileTabSheet = lazyWithReload("mobile-tabs", () =>
     default: module.MobileTabSheet,
   })),
 );
-// Loaded only when someone opens it, to keep it out of the initial bundle.
+// Loaded only when someone opens them, to keep them out of the initial
+// bundle.
+const NewTaskDialog = lazyWithReload("new-task", () =>
+  import("./components/NewTaskDialog").then((module) => ({
+    default: module.NewTaskDialog,
+  })),
+);
 const ClickUpTasksPanel = lazyWithReload("clickup-panel", () =>
   import("./components/ClickUpTasksPanel").then((module) => ({
     default: module.ClickUpTasksPanel,
@@ -1511,16 +1513,12 @@ export default function App() {
     update: updateAnnotationDraft,
   } = useReviewAnnotationDraft(resourceUiKey);
   const [annotationsOpen, setAnnotationsOpen] = useState(false);
-  // Jira and Tasks are desktop-only in this release (AC64).
+  // Issue trackers and Tasks are desktop-only in this release (AC64).
   const issueTrackers = useIssueTrackers();
-  const jiraAvailable = !mobile && jiraPanelAvailable(issueTrackers.jira);
-  const jiraDocked = jiraAvailable && issueTrackers.jiraPanelOpen;
-  // ClickUp shares the Jira dock; only one of the two panels is open.
   const clickUpAvailable =
-    !mobile && clickUpPanelAvailable(issueTrackers.jira, issueTrackers.clickup);
-  const clickUpDocked =
-    clickUpAvailable && issueTrackers.clickUpPanelOpen && !jiraDocked;
-  const issueDocked = jiraDocked || clickUpDocked;
+    !mobile && clickUpPanelAvailable(issueTrackers.clickup);
+  const clickUpDocked = clickUpAvailable && issueTrackers.clickUpPanelOpen;
+  const issueDocked = clickUpDocked;
   useEffect(() => {
     if (annotationsOpen) setAssistantOpen(false);
   }, [annotationsOpen]);
@@ -4498,13 +4496,11 @@ export default function App() {
             annotationCount={annotations.length}
             onToggleInspector={toggleWorkspaceInspector}
             onToggleAnnotations={toggleAnnotations}
-            jiraOpen={jiraDocked}
-            onToggleJira={jiraAvailable ? toggleJiraPanel : undefined}
             clickUpOpen={clickUpDocked}
             onToggleClickUp={clickUpAvailable ? toggleClickUpPanel : undefined}
           />
           <div
-            className={`workspace-surfaces ${annotationsDocked ? "has-annotations" : ""} ${assistantDocked ? "has-assistant" : ""} ${issueDocked ? `has-jira jira-dock-${issueTrackers.jiraDock.dock}` : ""} ${issueDocked && issueTrackers.jiraPanelExpanded ? "is-jira-expanded" : ""}`}
+            className={`workspace-surfaces ${annotationsDocked ? "has-annotations" : ""} ${assistantDocked ? "has-assistant" : ""} ${issueDocked ? `has-issue-panel issue-dock-${issueTrackers.issueDock.dock}` : ""} ${issueDocked && issueTrackers.issuePanelExpanded ? "is-issue-panel-expanded" : ""}`}
           >
             <div
               ref={inspectorStageRef}
@@ -4641,7 +4637,6 @@ export default function App() {
                 </div>
               ) : null}
             </div>
-            {jiraDocked ? <JiraIssuesPanel /> : null}
             {clickUpDocked ? (
               <Suspense fallback={null}>
                 <ClickUpTasksPanel />
@@ -4754,16 +4749,17 @@ export default function App() {
         terminalFontScale={terminalFontScale}
       />
       {issueTrackers.newTask && !mobile ? (
-        <NewTaskDialog
-          key={
-            issueTrackers.newTask.issue?.key ??
-            (issueTrackers.newTask.clickup
-              ? `clickup:${issueTrackers.newTask.clickup.id}`
-              : "blank")
-          }
-          request={issueTrackers.newTask}
-          onClose={closeNewTask}
-        />
+        <Suspense fallback={null}>
+          <NewTaskDialog
+            key={
+              issueTrackers.newTask.clickup
+                ? `clickup:${issueTrackers.newTask.clickup.id}`
+                : "blank"
+            }
+            request={issueTrackers.newTask}
+            onClose={closeNewTask}
+          />
+        </Suspense>
       ) : null}
       {paneJumpOpen ? (
         <PaneJumpOverlay

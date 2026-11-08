@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentTask, AgentTaskSnapshot } from "../../../shared/agentTasks";
-import { createAgentTaskService, syncBackComment } from "./service";
+import { createAgentTaskService } from "./service";
 import { createMemoryAgentTaskStorage } from "./storage";
 
-function setup(syncBack?: (task: AgentTask) => Promise<void>) {
+function setup() {
   const pushes: AgentTaskSnapshot[] = [];
   const storage = createMemoryAgentTaskStorage();
   let sequence = 0;
@@ -11,7 +11,6 @@ function setup(syncBack?: (task: AgentTask) => Promise<void>) {
   const service = createAgentTaskService({
     storage,
     publish: (snapshot) => pushes.push(snapshot),
-    syncBack,
     now: () => (clock += 1000),
     id: () => `task-${++sequence}`,
     publishDelayMs: 0,
@@ -27,7 +26,7 @@ async function created(
 ) {
   return (await service.handle("bridge.tasks.create", {
     title: "Fix LMS back-button redirect",
-    prompt: "Implement SDS-1679",
+    prompt: "Fix the redirect after pressing Back",
     ...extra,
   })) as AgentTask;
 }
@@ -38,9 +37,6 @@ describe("create", () => {
     const draft = await created(service);
     const queued = await created(service, {
       status: "queued",
-      jira_key: "sds-1679",
-      jira_issue: { summary: "Back", type: "Bug", status: "To Do", assignee: "Ada" },
-      sync_back: true,
       workspace_id: "w1",
       agent: "claude",
       connection_id: "local",
@@ -48,23 +44,22 @@ describe("create", () => {
     expect(draft.status).toBe("draft");
     expect(queued).toMatchObject({
       status: "queued",
-      jira_key: "SDS-1679",
-      sync_back: true,
-      jira_issue: { summary: "Back", assignee: "Ada" },
+      workspace_id: "w1",
+      agent: "claude",
+      connection_id: "local",
     });
     expect(storage.list()).toHaveLength(2);
     expect(pushes.map((push) => push.revision)).toEqual([1, 2]);
     expect(pushes[1].tasks.map((task) => task.id)).toEqual(["task-2", "task-1"]);
   });
 
-  test("validates required fields and ignores sync-back without an issue", async () => {
+  test("validates required fields and drops unknown ones", async () => {
     const { service } = setup();
     await expect(created(service, { title: " " })).rejects.toThrow("Title");
     await expect(created(service, { prompt: "" })).rejects.toThrow("Prompt");
-    await expect(created(service, { jira_key: "nope" })).rejects.toThrow(
-      "issue key",
+    expect(await created(service, { jira_key: "SDS-1" })).not.toHaveProperty(
+      "jira_key",
     );
-    expect((await created(service, { sync_back: true })).sync_back).toBe(false);
   });
 });
 
@@ -162,61 +157,6 @@ describe("lifecycle", () => {
       service.handle("bridge.tasks.delete", { id: task.id }),
     ).rejects.toThrow("no longer exists");
   });
-});
-
-describe("sync back", () => {
-  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-  test("runs once when a synced task first becomes done (AC61, AC62)", async () => {
-    const synced: string[] = [];
-    const { service } = setup(async (task) => {
-      synced.push(task.jira_key!);
-    });
-    const task = await created(service, { jira_key: "SDS-1", sync_back: true });
-    await service.handle("bridge.tasks.set_status", { id: task.id, status: "done" });
-    await flush();
-    expect(synced).toEqual(["SDS-1"]);
-    expect(service.snapshot().tasks[0].sync_result?.ok).toBe(true);
-    await service.handle("bridge.tasks.set_status", { id: task.id, status: "queued" });
-    await service.handle("bridge.tasks.set_status", { id: task.id, status: "done" });
-    await flush();
-    expect(synced).toEqual(["SDS-1"]);
-  });
-
-  test("records a failure without retrying (AC62)", async () => {
-    let attempts = 0;
-    const { service } = setup(async () => {
-      attempts++;
-      throw new Error('Commented on SDS-1, but no transition leads to "In Review".');
-    });
-    const task = await created(service, { jira_key: "SDS-1", sync_back: true });
-    await service.handle("bridge.tasks.set_status", { id: task.id, status: "done" });
-    await flush();
-    const result = service.snapshot().tasks[0].sync_result;
-    expect(result?.ok).toBe(false);
-    expect(result?.error).toContain("no transition");
-    await service.handle("bridge.tasks.set_status", { id: task.id, status: "queued" });
-    await service.handle("bridge.tasks.set_status", { id: task.id, status: "done" });
-    await flush();
-    expect(attempts).toBe(1);
-  });
-
-  test("skips tasks without sync-back", async () => {
-    let attempts = 0;
-    const { service } = setup(async () => {
-      attempts++;
-    });
-    const task = await created(service, { jira_key: "SDS-1" });
-    await service.handle("bridge.tasks.set_status", { id: task.id, status: "done" });
-    await flush();
-    expect(attempts).toBe(0);
-  });
-});
-
-test("the comment names the task and agent", () => {
-  expect(
-    syncBackComment({ title: "Fix it", agent: "claude" } as AgentTask),
-  ).toBe('Roamgate task "Fix it" was completed by claude.');
 });
 
 test("tasks are reloaded from storage on start (AC4)", async () => {

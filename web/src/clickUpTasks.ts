@@ -1,5 +1,4 @@
 import { clickUpTaskRef, type ClickUpTask } from "../../shared/clickup";
-import type { JiraIssue } from "../../shared/jira";
 
 // Filtering happens in the browser: the bridge returns the whole sprint, and
 // ClickUp's list endpoint has no text search.
@@ -79,33 +78,7 @@ export function clickUpStatuses(tasks: readonly ClickUpTask[]): string[] {
   return [...new Set(tasks.map((task) => task.status).filter(Boolean))];
 }
 
-/**
- * Presents a ClickUp task through the `{{issue.*}}` preset variables, so the
- * Jira task presets work for ClickUp tasks too.
- */
-export function clickUpTemplateIssue(task: ClickUpTask): JiraIssue {
-  return {
-    key: clickUpTaskRef(task),
-    summary: task.name,
-    description: task.description,
-    type: "ClickUp task",
-    status: task.status,
-    status_category:
-      task.status_type === "done" || task.status_type === "closed"
-        ? "done"
-        : task.status_type === "open"
-          ? "new"
-          : "indeterminate",
-    priority: task.priority,
-    assignee: task.assignees[0]
-      ? { name: task.assignees[0].name, initials: task.assignees[0].initials }
-      : null,
-    updated_at: task.updated_at,
-    url: task.url,
-  };
-}
-
-/** Used when no preset exists. */
+/** The prompt a new task starts with. */
 export function defaultClickUpPrompt(task: ClickUpTask): string {
   return [
     `Work on ClickUp task ${clickUpTaskRef(task)}: ${task.name}.`,

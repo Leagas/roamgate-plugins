@@ -1,14 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type {
   AgentTask,
-  AgentTaskIssue,
   AgentTaskSession,
   AgentTaskSnapshot,
 } from "../../../shared/agentTasks";
 import type { AgentTaskStorage } from "./storage";
 
-const LIMITS = { title: 200, prompt: 20_000, id: 256, field: 512 };
-const ISSUE_KEY_RE = /^[A-Z][A-Z0-9_]+-\d+$/;
+const LIMITS = { title: 200, prompt: 20_000, id: 256 };
 
 export type AgentTaskEvent = {
   connectionId: string;
@@ -19,8 +17,6 @@ export type AgentTaskEvent = {
 export type AgentTaskServiceOptions = {
   storage: AgentTaskStorage;
   publish(snapshot: AgentTaskSnapshot): void;
-  /** Comments on and transitions the linked issue; throws with a message. */
-  syncBack?(task: AgentTask): Promise<void>;
   now?: () => number;
   id?: () => string;
   /** Coalescing delay for snapshot pushes; Ranger uses the same 80 ms. */
@@ -42,31 +38,6 @@ function optionalId(value: unknown, field: string): string | null {
   return value;
 }
 
-function issueKey(value: unknown): string | null {
-  if (value === null || value === undefined || value === "") return null;
-  const key = typeof value === "string" ? value.trim().toUpperCase() : "";
-  if (!ISSUE_KEY_RE.test(key)) throw new Error("Invalid Jira issue key.");
-  return key;
-}
-
-function issueSnapshot(value: unknown): AgentTaskIssue | null {
-  if (!value || typeof value !== "object") return null;
-  const issue = value as Record<string, unknown>;
-  const field = (name: string) =>
-    typeof issue[name] === "string"
-      ? (issue[name] as string).slice(0, LIMITS.field)
-      : "";
-  return {
-    summary: field("summary"),
-    type: field("type"),
-    status: field("status"),
-    assignee:
-      typeof issue.assignee === "string"
-        ? issue.assignee.slice(0, LIMITS.field)
-        : null,
-  };
-}
-
 function session(value: unknown): AgentTaskSession {
   const raw = (value ?? {}) as Record<string, unknown>;
   const ids = ["tab_id", "pane_id", "terminal_id"] as const;
@@ -78,10 +49,6 @@ function session(value: unknown): AgentTaskSession {
     pane_id: raw.pane_id as string,
     terminal_id: raw.terminal_id as string,
   };
-}
-
-export function syncBackComment(task: AgentTask): string {
-  return `Roamgate task "${task.title}" was completed${task.agent ? ` by ${task.agent}` : ""}.`;
 }
 
 export function createAgentTaskService(options: AgentTaskServiceOptions) {
@@ -131,41 +98,19 @@ export function createAgentTaskService(options: AgentTaskServiceOptions) {
 
   const stamp = () => new Date(now()).toISOString();
 
-  function runSyncBack(task: AgentTask) {
-    if (!options.syncBack) return;
-    void options.syncBack(task).then(
-      () => ({ ok: true, at: stamp() }),
-      (error: unknown) => ({
-        ok: false,
-        at: stamp(),
-        error: (error as Error).message || "Sync back failed.",
-      }),
-    ).then((result) => {
-      const current = tasks.get(task.id);
-      if (!current) return;
-      save({ ...current, sync_result: result, updated_at: stamp() });
-    });
-  }
-
   function create(params: Record<string, unknown>): AgentTask {
     const status = params.status === "queued" ? "queued" : "draft";
-    const jiraKey = issueKey(params.jira_key);
     const at = stamp();
     return save({
       id: newId(),
       title: text(params.title, "Title", LIMITS.title),
       prompt: text(params.prompt, "Prompt", LIMITS.prompt),
-      preset_id: optionalId(params.preset_id, "preset"),
       status,
-      jira_key: jiraKey,
-      jira_issue: jiraKey ? issueSnapshot(params.jira_issue) : null,
       connection_id: optionalId(params.connection_id, "connection"),
       workspace_id: optionalId(params.workspace_id, "workspace"),
       agent: optionalId(params.agent, "agent"),
       session: null,
       started_at: null,
-      sync_back: jiraKey !== null && params.sync_back === true,
-      sync_result: null,
       last_error: null,
       created_at: at,
       updated_at: at,
@@ -181,15 +126,11 @@ export function createAgentTaskService(options: AgentTaskServiceOptions) {
     if ("title" in patch) next.title = text(patch.title, "Title", LIMITS.title);
     if ("prompt" in patch)
       next.prompt = text(patch.prompt, "Prompt", LIMITS.prompt);
-    if ("preset_id" in patch)
-      next.preset_id = optionalId(patch.preset_id, "preset");
     if ("connection_id" in patch)
       next.connection_id = optionalId(patch.connection_id, "connection");
     if ("workspace_id" in patch)
       next.workspace_id = optionalId(patch.workspace_id, "workspace");
     if ("agent" in patch) next.agent = optionalId(patch.agent, "agent");
-    if ("sync_back" in patch)
-      next.sync_back = next.jira_key !== null && patch.sync_back === true;
     if (patch.status === "queued" || patch.status === "draft")
       next.status = patch.status;
     next.updated_at = stamp();
@@ -217,11 +158,7 @@ export function createAgentTaskService(options: AgentTaskServiceOptions) {
     const task = get(params.id);
     if (params.status === "done") {
       if (task.status === "done") return task;
-      const done = save({ ...task, status: "done", updated_at: stamp() });
-      // At most one attempt per task, so reopening never comments twice (AC62).
-      if (done.sync_back && done.jira_key && done.sync_result === null)
-        runSyncBack(done);
-      return done;
+      return save({ ...task, status: "done", updated_at: stamp() });
     }
     if (params.status === "queued") {
       const error =
