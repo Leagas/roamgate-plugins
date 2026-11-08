@@ -126,7 +126,9 @@ import { NewTaskDialog } from "./components/NewTaskDialog";
 import { TasksPanel } from "./components/TasksPanel";
 import {
   closeNewTask,
+  clickUpPanelAvailable,
   jiraPanelAvailable,
+  toggleClickUpPanel,
   toggleJiraPanel,
   useIssueTrackers,
 } from "./issueTrackers";
@@ -241,6 +243,12 @@ import "./components/markdown.css";
 const MobileTabSheet = lazyWithReload("mobile-tabs", () =>
   import("./components/MobileTabSheet").then((module) => ({
     default: module.MobileTabSheet,
+  })),
+);
+// Loaded only when someone opens it, to keep it out of the initial bundle.
+const ClickUpTasksPanel = lazyWithReload("clickup-panel", () =>
+  import("./components/ClickUpTasksPanel").then((module) => ({
+    default: module.ClickUpTasksPanel,
   })),
 );
 const AssistantPanel = lazyWithReload("assistant", () =>
@@ -1507,6 +1515,12 @@ export default function App() {
   const issueTrackers = useIssueTrackers();
   const jiraAvailable = !mobile && jiraPanelAvailable(issueTrackers.jira);
   const jiraDocked = jiraAvailable && issueTrackers.jiraPanelOpen;
+  // ClickUp shares the Jira dock; only one of the two panels is open.
+  const clickUpAvailable =
+    !mobile && clickUpPanelAvailable(issueTrackers.jira, issueTrackers.clickup);
+  const clickUpDocked =
+    clickUpAvailable && issueTrackers.clickUpPanelOpen && !jiraDocked;
+  const issueDocked = jiraDocked || clickUpDocked;
   useEffect(() => {
     if (annotationsOpen) setAssistantOpen(false);
   }, [annotationsOpen]);
@@ -4486,9 +4500,11 @@ export default function App() {
             onToggleAnnotations={toggleAnnotations}
             jiraOpen={jiraDocked}
             onToggleJira={jiraAvailable ? toggleJiraPanel : undefined}
+            clickUpOpen={clickUpDocked}
+            onToggleClickUp={clickUpAvailable ? toggleClickUpPanel : undefined}
           />
           <div
-            className={`workspace-surfaces ${annotationsDocked ? "has-annotations" : ""} ${assistantDocked ? "has-assistant" : ""} ${jiraDocked ? `has-jira jira-dock-${issueTrackers.jiraDock.dock}` : ""} ${jiraDocked && issueTrackers.jiraPanelExpanded ? "is-jira-expanded" : ""}`}
+            className={`workspace-surfaces ${annotationsDocked ? "has-annotations" : ""} ${assistantDocked ? "has-assistant" : ""} ${issueDocked ? `has-jira jira-dock-${issueTrackers.jiraDock.dock}` : ""} ${issueDocked && issueTrackers.jiraPanelExpanded ? "is-jira-expanded" : ""}`}
           >
             <div
               ref={inspectorStageRef}
@@ -4626,6 +4642,11 @@ export default function App() {
               ) : null}
             </div>
             {jiraDocked ? <JiraIssuesPanel /> : null}
+            {clickUpDocked ? (
+              <Suspense fallback={null}>
+                <ClickUpTasksPanel />
+              </Suspense>
+            ) : null}
             <AnnotationPanel
               key={annotationStorageKey}
               open={annotationsOpen && !!annotationScope}
@@ -4734,7 +4755,12 @@ export default function App() {
       />
       {issueTrackers.newTask && !mobile ? (
         <NewTaskDialog
-          key={issueTrackers.newTask.issue?.key ?? "blank"}
+          key={
+            issueTrackers.newTask.issue?.key ??
+            (issueTrackers.newTask.clickup
+              ? `clickup:${issueTrackers.newTask.clickup.id}`
+              : "blank")
+          }
           request={issueTrackers.newTask}
           onClose={closeNewTask}
         />

@@ -27,6 +27,34 @@
   font-size: 12px;
 }
 
+/* ClickUp's mark, shared by the panel, top bar, tab strip and settings. */
+.clickup-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: #7b68ee;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.clickup-mark-tab {
+  width: 14px;
+  height: 14px;
+  font-size: 9px;
+}
+
+.clickup-mark-panel {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+
 .issue-tracker-entry {
   display: inline-flex;
   align-items: center;

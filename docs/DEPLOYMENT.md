@@ -226,6 +226,9 @@ environment file. `roamgate --help` lists everything.
 | `ROAMGATE_CONNECTIONS_PATH`                            | Connection profiles file                                                                        |
 | `ROAMGATE_ASSISTANT_DIR`                               | Ranger data directory                                                                           |
 | `ROAMGATE_JIRA_CREDENTIALS_PATH`                       | Jira OAuth credential file (default `jira-credentials.json` in the data directory)              |
+| `ROAMGATE_CLICKUP_TOKEN`                               | ClickUp access token; overrides one entered in the browser ([ClickUp](#clickup))                |
+| `ROAMGATE_CLICKUP_SPRINT`                              | ClickUp sprint list ID or URL; overrides the browser's choice ([ClickUp](#clickup))             |
+| `ROAMGATE_CLICKUP_CREDENTIALS_PATH`                    | Token entered in the browser (default `clickup-credentials.json` in the data directory)         |
 | `ROAMGATE_AGENT_TASKS_PATH`                            | Agent task database (default `agent-tasks.sqlite` in the data directory)                        |
 | `ROAMGATE_WEB_PUSH_PATH` / `ROAMGATE_WEB_PUSH_SUBJECT` | [Web Push](#web-push-notifications)                                                             |
 
@@ -240,6 +243,22 @@ roamgate --host 0.0.0.0 --port 8787     # all interfaces, generated token
 Prefer `ROAMGATE_PASSWORD` over `--password`. Passwords must be 8-1024
 characters; use 15+ for anything beyond a trusted private network. See
 [Security](../SECURITY.md#trust-model).
+
+### ClickUp
+
+The ClickUp integration needs an access token (a personal token from ClickUp
+**Settings › Apps** starts with `pk_`) and a sprint, which is a ClickUp list:
+paste its URL or list ID. Enter both in **Configuration › Integrations ›
+ClickUp**, or set them on the server:
+
+```bash
+roamgate config set ROAMGATE_CLICKUP_SPRINT=https://app.clickup.com/9012345/v/li/901234567890
+roamgate config set ROAMGATE_CLICKUP_TOKEN=- --restart   # reads the token from stdin
+```
+
+Server values win and lock the matching browser field. Release binaries read
+the service environment file, not `.env`; `bun run dev:server` and
+`bun run start:server` load a `.env` in `server/` through Bun.
 
 ### Optional PIN login
 

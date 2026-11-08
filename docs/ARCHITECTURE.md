@@ -365,6 +365,36 @@ Atlassian.
   escaped); raw JQL mode runs as written. Jira Cloud pages by token with no
   total, so the panel shows a range and page number.
 
+## Issue trackers (ClickUp)
+
+ClickUp is bridge-global like Jira. The browser calls `bridge.clickup.*`
+(`config.get`, `config.update`, `config.remove`, `test`, `tasks`); the bridge
+alone talks to ClickUp's REST API v2. Its hello advertises
+`clickup_integration`.
+- **Token:** `ROAMGATE_CLICKUP_TOKEN` wins. Otherwise a token typed in the
+  browser is saved to an owner-only (`0600`) `clickup-credentials.json` in the
+  data directory (`ROAMGATE_CLICKUP_CREDENTIALS_PATH`), replaced atomically.
+  Replies only say where the token came from (`env` or `settings`), never the
+  token. While the environment sets it, browser updates are refused.
+- **Sprint:** a ClickUp sprint is a list. `ROAMGATE_CLICKUP_SPRINT` wins over
+  `sprint_list_id` saved under `integrations.clickup` in the GUI settings
+  file. Both accept a list ID or a ClickUp list URL (`/v/li/<id>` or
+  `/v/l/<type>-<id>-<n>`). An invalid environment value blocks the saved one
+  and is reported rather than ignored. Blank environment variables count as
+  unset.
+- **Auth state:** results of the last check are stored with a fingerprint
+  (truncated SHA-256) of the token they describe, so a new token, including a
+  changed environment variable, never inherits an old result. A 401 records
+  an error; a missing sprint list does not fail the token.
+- **Tasks:** `tasks` reads the sprint list and up to ten pages of 100 tasks
+  (subtasks included, closed ones on request) and reports `truncated` beyond
+  that. Filtering and sorting happen in the browser because ClickUp's list
+  endpoint has no text search.
+- **Panel:** shares the Jira panel's dock, size and pop-out; opening one
+  closes the other. **＋ Task** opens a blank task prefilled from the ClickUp
+  task, rendering the task presets with its values. The task is not linked to
+  ClickUp and has no sync-back.
+
 ## Agent tasks
 
 Agent tasks are separate from Ranger's scheduled tasks. They live in

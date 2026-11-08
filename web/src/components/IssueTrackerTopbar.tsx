@@ -1,18 +1,27 @@
 import { SquareCheck } from "lucide-react";
 import {
   activeTaskBadge,
+  clickUpPanelAvailable,
   issuePanelsVisible,
   jiraPanelAvailable,
+  toggleClickUpPanel,
   toggleJiraPanel,
   toggleTasksPanel,
   useIssueTrackers,
 } from "../issueTrackers";
 import "./IssueTrackerTopbar.css";
 
-/** Jira and Tasks toggles in the desktop top bar (AC28, AC43, AC44). */
+/** Jira, ClickUp and Tasks toggles in the desktop top bar (AC28, AC43, AC44). */
 export function IssueTrackerTopbar() {
-  const { jira, tasks, jiraPanelOpen, tasksPanelOpen } = useIssueTrackers();
-  if (!issuePanelsVisible(jira)) return null;
+  const {
+    jira,
+    clickup,
+    tasks,
+    jiraPanelOpen,
+    clickUpPanelOpen,
+    tasksPanelOpen,
+  } = useIssueTrackers();
+  if (!issuePanelsVisible(jira, clickup)) return null;
   const badge = activeTaskBadge(tasks);
   return (
     <>
@@ -28,6 +37,22 @@ export function IssueTrackerTopbar() {
             J
           </span>
           <span>Jira</span>
+        </button>
+      ) : null}
+      {clickUpPanelAvailable(jira, clickup) ? (
+        <button
+          type="button"
+          className={`topbar-button issue-tracker-entry ${clickUpPanelOpen ? "is-active" : ""}`}
+          aria-pressed={clickUpPanelOpen}
+          title={
+            clickUpPanelOpen ? "Close ClickUp sprint" : "Open ClickUp sprint"
+          }
+          onClick={toggleClickUpPanel}
+        >
+          <span className="clickup-mark" aria-hidden="true">
+            C
+          </span>
+          <span>ClickUp</span>
         </button>
       ) : null}
       <button

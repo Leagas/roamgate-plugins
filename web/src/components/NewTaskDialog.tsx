@@ -11,6 +11,8 @@ import {
   parseAgentIntegrations,
   type AgentIntegration,
 } from "../agentIntegrations";
+import { clickUpTaskRef } from "../../../shared/clickup";
+import { clickUpTemplateIssue, defaultClickUpPrompt } from "../clickUpTasks";
 import {
   callJira,
   callTasks,
@@ -95,18 +97,30 @@ export function NewTaskDialog({
   const [issue, setIssue] = useState<JiraIssue | null>(
     editing ? issueFromTask(editing) : (request?.issue ?? null),
   );
+  // A ClickUp task prefills a blank task; presets render its values, but it
+  // is not linked to the task (no sync-back).
+  const clickUpTask = editing ? null : (request?.clickup ?? null);
+  const clickUpIssue = useMemo(
+    () => (clickUpTask ? clickUpTemplateIssue(clickUpTask) : null),
+    [clickUpTask],
+  );
+  const templateIssue = mode === "jira" ? issue : clickUpIssue;
+  const initialTemplate = issue ?? clickUpIssue;
   const initialPreset =
-    editing?.preset_id ?? (issue && presets[0] ? presets[0].id : CUSTOM);
+    editing?.preset_id ??
+    (initialTemplate && presets[0] ? presets[0].id : CUSTOM);
   const [presetId, setPresetId] = useState<string>(initialPreset);
-  const [title, setTitle] = useState(editing?.title ?? issue?.summary ?? "");
+  const [title, setTitle] = useState(
+    editing?.title ?? issue?.summary ?? clickUpTask?.name ?? "",
+  );
   const [prompt, setPrompt] = useState(
     () =>
       editing?.prompt ??
       presetPrompt(
         presets.find((preset) => preset.id === initialPreset),
-        issue,
+        initialTemplate,
       ) ??
-      "",
+      (clickUpTask ? defaultClickUpPrompt(clickUpTask) : ""),
   );
   const [workspaceId, setWorkspaceId] = useState(
     editing?.workspace_id ??
@@ -168,7 +182,7 @@ export function NewTaskDialog({
     setPresetId(id);
     const rendered = presetPrompt(
       presets.find((preset) => preset.id === id),
-      issue,
+      templateIssue,
     );
     // "+ Custom" keeps whatever is typed (AC53).
     if (rendered !== null) setPrompt(rendered);
@@ -490,7 +504,11 @@ export function NewTaskDialog({
 
         <div className="modal-actions new-task-actions">
           <span className="new-task-linked">
-            {linkedIssue ? `Linked to ${linkedIssue.key}` : ""}
+            {linkedIssue
+              ? `Linked to ${linkedIssue.key}`
+              : clickUpTask && mode === "blank"
+                ? `From ClickUp ${clickUpTaskRef(clickUpTask)}`
+                : ""}
           </span>
           <button
             type="button"

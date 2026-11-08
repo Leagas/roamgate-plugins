@@ -55,6 +55,11 @@
   color: #fff;
 }
 
+.issue-tracker-mark[data-kind="clickup"] {
+  background: #7b68ee;
+  color: #fff;
+}
+
 .issue-trackers-copy {
   display: grid;
   min-width: 0;

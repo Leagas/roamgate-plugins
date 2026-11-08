@@ -8,9 +8,10 @@ import { LEGACY_DEFAULT_CONNECTION_ID } from "../connections/types";
 import { serverLogger } from "../utils/logger";
 import { sourceCheckoutPath as workspaceSourceCheckoutPath } from "../workspace/utils";
 import {
+  hasIntegrationSettings,
   normalizeIntegrationSettings,
   type GuiIntegrationSettings,
-} from "../integrations/jira/settings";
+} from "../integrations/settings";
 
 export type GuiRepoSettings = {
   worktree_hooks_enabled?: boolean;
@@ -275,7 +276,7 @@ function normalizeGuiSettings(raw: unknown): GuiSettings {
         : {},
     // Omitted until configured, so settings files stay unchanged for users
     // without an issue tracker.
-    ...(integrations.jira ? { integrations } : {}),
+    ...(hasIntegrationSettings(integrations) ? { integrations } : {}),
   };
 }
 

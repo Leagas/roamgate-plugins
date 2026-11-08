@@ -323,6 +323,21 @@ With Jira enabled and **Show issue panels in the sidebar** on (desktop only):
 
 Tasks are saved on the server and survive reloads and restarts.
 
+### ClickUp sprints
+
+**Configure ›** on the ClickUp row takes an access token and a sprint (the
+sprint list's URL or ID). Either can come from the server instead
+(`ROAMGATE_CLICKUP_TOKEN`, `ROAMGATE_CLICKUP_SPRINT`; see
+[Deployment](docs/DEPLOYMENT.md#clickup)), which locks that field. **Save**
+checks the token straight away. The token stays on the Roamgate server.
+
+With ClickUp enabled, **ClickUp** in the top bar or tab strip docks the
+sprint's tasks in the same place as the Jira panel (one at a time). Search by
+name, ID or tag, filter by status or assignee, sort by updated, priority or
+status, and include closed tasks. Each task links to ClickUp and offers
+**＋ Task**, which opens **New task** prefilled from it; task presets fill
+`{{issue.*}}` from the ClickUp task. Such tasks are not synced back to ClickUp.
+
 ## Git Worktree Lifecycle
 
 Open **Worktree Lifecycle** from a workspace menu or the command menu to:

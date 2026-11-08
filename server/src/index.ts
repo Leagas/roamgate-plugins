@@ -119,6 +119,9 @@ import {
   JIRA_OAUTH_CALLBACK_PATH,
   createJiraService,
 } from "./integrations/jira/service";
+import { createClickUpCredentialStore } from "./integrations/clickup/credentials";
+import { createClickUpService } from "./integrations/clickup/service";
+import { withIntegration } from "./integrations/settings";
 import {
   TERMINAL_UPLOAD_TIMEOUT_MS,
   terminalUploadRequestBodyLimit,
@@ -576,13 +579,34 @@ const jiraService = createJiraService({
     (
       await updateGuiSettings((current) => {
         const jira = update(current.integrations?.jira);
-        return { ...current, integrations: jira ? { jira } : undefined };
+        return {
+          ...current,
+          integrations: withIntegration(current.integrations, "jira", jira),
+        };
       })
     ).integrations?.jira,
   credentials: createJiraCredentialStore(),
   states: createOAuthStateStore(),
   fetch: (input, init) => fetch(input, init),
   clientVersion: APP_VERSION,
+});
+
+// ClickUp reads a token and sprint from the environment or the browser; the
+// token never leaves the bridge.
+const clickUpService = createClickUpService({
+  readSettings: async () => (await readGuiSettings()).integrations?.clickup,
+  updateSettings: async (update) =>
+    (
+      await updateGuiSettings((current) => {
+        const clickup = update(current.integrations?.clickup);
+        return {
+          ...current,
+          integrations: withIntegration(current.integrations, "clickup", clickup),
+        };
+      })
+    ).integrations?.clickup,
+  credentials: createClickUpCredentialStore(),
+  fetch: (input, init) => fetch(input, init),
 });
 
 function openAgentTasks() {
@@ -1005,6 +1029,17 @@ async function handleRpc(ws: ServerWebSocket<unknown>, raw: string) {
       );
     } catch (error) {
       sendError("jira-rpc-error", error);
+    }
+    return;
+  }
+  if (method.startsWith("bridge.clickup.")) {
+    try {
+      sendReply(
+        { id, result: await clickUpService.handle(method, params ?? {}) },
+        "clickup-rpc",
+      );
+    } catch (error) {
+      sendError("clickup-rpc-error", error);
     }
     return;
   }
@@ -1979,6 +2014,7 @@ function main() {
                   embedded_assistant: true,
                   agent_tasks: agentTaskService !== null,
                   jira_integration: true,
+                  clickup_integration: true,
                   herdr_task_notifications:
                     config.taskNotificationSource === "herdr",
                 },

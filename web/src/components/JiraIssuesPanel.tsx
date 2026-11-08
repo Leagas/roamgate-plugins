@@ -88,7 +88,7 @@ export function pageRange(index: number, count: number): string {
   return `${start}–${start + count - 1}`;
 }
 
-function MultiSelect({
+export function MultiSelect({
   label,
   options,
   value,
@@ -149,12 +149,15 @@ function MultiSelect({
  * Drag or arrow-key resizer between the terminal and the docked panel, like
  * the Inspector's (AC29). Measures the workspace surfaces it sits in.
  */
-function JiraPanelResizer({
+export function JiraPanelResizer({
   dock,
   size,
+  label = "Jira issues",
 }: {
   dock: "right" | "bottom";
   size: number;
+  /** Names the docked panel; the Jira and ClickUp panels share this dock. */
+  label?: string;
 }) {
   const frame = useRef<number | null>(null);
   useEffect(
@@ -225,7 +228,7 @@ function JiraPanelResizer({
     <div
       className={`jira-panel-resizer jira-panel-resizer-${dock}`}
       role="separator"
-      aria-label={`Resize ${dock} Jira issues`}
+      aria-label={`Resize ${dock} ${label}`}
       aria-orientation={dock === "right" ? "vertical" : "horizontal"}
       tabIndex={0}
       onPointerDown={onPointerDown}

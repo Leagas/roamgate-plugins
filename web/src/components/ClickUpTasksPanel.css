@@ -1,0 +1,35 @@
+.clickup-panel .jira-issue.is-done .jira-issue-summary {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.clickup-panel .clickup-status {
+  --clickup-status: var(--border);
+  border-color: var(--clickup-status);
+  box-shadow: inset 3px 0 0 var(--clickup-status);
+}
+
+.clickup-panel .clickup-tag {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--border-soft);
+}
+
+.clickup-panel .clickup-priority[data-priority="urgent"] {
+  color: var(--danger-text);
+}
+
+.clickup-panel .clickup-priority[data-priority="high"] {
+  color: var(--warning-text);
+}
+
+.clickup-panel .clickup-truncated {
+  color: var(--warning-text);
+}
+
+.clickup-panel .jira-panel-footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+}

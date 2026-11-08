@@ -11,6 +11,17 @@ export function formatUiDateTime(timestamp: string, now = new Date()) {
   return `${year}${pad(time.getMonth() + 1)}-${pad(time.getDate())} ${pad(time.getHours())}:${pad(time.getMinutes())}`;
 }
 
+const dateFormatter = new Intl.DateTimeFormat(UI_LOCALE, {
+  month: "short",
+  day: "numeric",
+});
+
+/** "Jan 5": a day without a time, for due dates and sprint ranges. */
+export function formatUiDate(timestamp: string) {
+  const time = new Date(timestamp);
+  return Number.isNaN(time.getTime()) ? "" : dateFormatter.format(time);
+}
+
 const relativeTimeFormatter = new Intl.RelativeTimeFormat(UI_LOCALE, {
   numeric: "auto",
 });

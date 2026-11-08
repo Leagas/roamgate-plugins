@@ -29,8 +29,6 @@ export type JiraSettings = {
   auth_error?: string;
 };
 
-export type GuiIntegrationSettings = { jira?: JiraSettings };
-
 export const JQL_MAX_LENGTH = 4000;
 const PROJECT_KEY_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
 
@@ -82,14 +80,6 @@ export function normalizeJiraSettings(raw: unknown): JiraSettings | undefined {
     auth_account: optionalString(obj.auth_account, 256),
     auth_error: optionalString(obj.auth_error, 1024),
   };
-}
-
-export function normalizeIntegrationSettings(
-  raw: unknown,
-): GuiIntegrationSettings {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const jira = normalizeJiraSettings((raw as { jira?: unknown }).jira);
-  return jira ? { jira } : {};
 }
 
 /**

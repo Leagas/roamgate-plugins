@@ -3,9 +3,9 @@ import {
   applyJiraConfigUpdate,
   defaultJiraSettings,
   jiraConfigView,
-  normalizeIntegrationSettings,
   normalizeJiraSettings,
 } from "./settings";
+import { normalizeIntegrationSettings } from "../settings";
 
 describe("Jira settings", () => {
   test("defaults: disabled, panels shown, two presets, assignee JQL", () => {

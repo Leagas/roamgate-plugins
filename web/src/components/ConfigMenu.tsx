@@ -30,6 +30,7 @@ import { useIssueTrackers } from "../issueTrackers";
 import type {
   ConfigurationProps,
   ConfigurationTab,
+  IntegrationsView,
 } from "./ConfigurationDialog";
 import { ConfigurationLoadingDialog } from "./ConfigurationLoadingDialog";
 import { HerdrSetupCard } from "./HerdrSetupCard";
@@ -90,11 +91,11 @@ export function ConfigMenu({
   const [expanded, setExpanded] = useState(false);
   const [configurationTab, setConfigurationTab] =
     useState<ConfigurationTab | null>(null);
-  const [integrationsView, setIntegrationsView] = useState<"list" | "jira">(
-    "list",
-  );
-  // Panels ask for the Jira settings when sign-in is needed (AC42).
-  const { jiraSettingsRequested } = useIssueTrackers();
+  const [integrationsView, setIntegrationsView] =
+    useState<IntegrationsView>("list");
+  // Panels ask for a tracker's settings when sign-in is needed (AC42).
+  const { jiraSettingsRequested, clickUpSettingsRequested } =
+    useIssueTrackers();
   const handledJiraRequest = useRef(jiraSettingsRequested);
   useEffect(() => {
     if (jiraSettingsRequested === handledJiraRequest.current) return;
@@ -102,6 +103,13 @@ export function ConfigMenu({
     setIntegrationsView("jira");
     setConfigurationTab("Integrations");
   }, [jiraSettingsRequested]);
+  const handledClickUpRequest = useRef(clickUpSettingsRequested);
+  useEffect(() => {
+    if (clickUpSettingsRequested === handledClickUpRequest.current) return;
+    handledClickUpRequest.current = clickUpSettingsRequested;
+    setIntegrationsView("clickup");
+    setConfigurationTab("Integrations");
+  }, [clickUpSettingsRequested]);
   const [connectionDetailsOpen, setConnectionDetailsOpen] = useState(false);
   const [health, setHealth] = useState<{
     socket?: string;

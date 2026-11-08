@@ -52,6 +52,7 @@ import {
 import { AgentIntegrationsSettings } from "./AgentIntegrationsSettings";
 import { IssueTrackersSettings } from "./IssueTrackersSettings";
 import { JiraSettingsPage } from "./JiraSettingsPage";
+import { ClickUpSettingsPage } from "./ClickUpSettingsPage";
 import { AgentAutoRenameSettings } from "./AgentAutoRenameSettings";
 import { AutoSyncRepositoriesDialog } from "./AutoSyncRepositoriesDialog";
 import { CloseButton } from "./CloseButton";
@@ -117,6 +118,8 @@ const tabs = [
   "Integrations",
 ] as const;
 export type ConfigurationTab = (typeof tabs)[number];
+/** Integrations shows the list, or one tracker's settings page. */
+export type IntegrationsView = "list" | "jira" | "clickup";
 type Detail = "terminal" | "layout" | "keyboard" | "mobile" | "sync";
 
 export function ConfigurationDialog({
@@ -127,7 +130,7 @@ export function ConfigurationDialog({
 }: ConfigurationProps & {
   onClose: () => void;
   initialTab?: ConfigurationTab;
-  initialIntegrationsView?: "list" | "jira";
+  initialIntegrationsView?: IntegrationsView;
 }) {
   const { theme, accentColor, uiScale } = props;
   const s = useStoreSelector(
@@ -151,11 +154,12 @@ export function ConfigurationDialog({
   const applePlatform = detectShortcutPlatform() === "mac";
   const connectionClient = useConnectionClient();
   const [tab, setTab] = useState<ConfigurationTab>(initialTab);
-  // The Jira page replaces the Integrations list inside this dialog (AC10).
-  const [integrationsView, setIntegrationsView] = useState<"list" | "jira">(
+  // A tracker's page replaces the Integrations list inside this dialog (AC10).
+  const [integrationsView, setIntegrationsView] = useState<IntegrationsView>(
     initialIntegrationsView,
   );
   const jiraPage = tab === "Integrations" && integrationsView === "jira";
+  const clickUpPage = tab === "Integrations" && integrationsView === "clickup";
   const defaultPaneView = useDefaultPaneView();
   const composerVim = useComposerVimKeys();
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -752,6 +756,10 @@ export function ConfigurationDialog({
             >
               {jiraPage ? (
                 <JiraSettingsPage onBack={() => setIntegrationsView("list")} />
+              ) : clickUpPage ? (
+                <ClickUpSettingsPage
+                  onBack={() => setIntegrationsView("list")}
+                />
               ) : tab === "Integrations" ? (
                 <>
                   <AgentAutoRenameSettings
@@ -770,12 +778,13 @@ export function ConfigurationDialog({
                   />
                   <IssueTrackersSettings
                     onConfigureJira={() => setIntegrationsView("jira")}
+                    onConfigureClickUp={() => setIntegrationsView("clickup")}
                   />
                 </>
               ) : null}
             </section>
           </div>
-          <div className="modal-actions" hidden={jiraPage}>
+          <div className="modal-actions" hidden={jiraPage || clickUpPage}>
             <span className="muted">
               {tab === "Integrations"
                 ? "Changes require confirmation."

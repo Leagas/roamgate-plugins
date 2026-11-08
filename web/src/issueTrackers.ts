@@ -6,6 +6,11 @@ import {
   type AgentTaskSnapshot,
 } from "../../shared/agentTasks";
 import type {
+  ClickUpConfigUpdate,
+  ClickUpConfigView,
+  ClickUpTask,
+} from "../../shared/clickup";
+import type {
   JiraConfigUpdate,
   JiraConfigView,
   JiraIssue,
@@ -22,21 +27,33 @@ import {
 } from "./jiraDock";
 import { store } from "./store";
 
-// Jira and agent tasks are bridge-global: one subscription shared by the top
-// bar, sidebar, panels and dialogs, refetched on reconnect, never replayed.
+// Jira, ClickUp and agent tasks are bridge-global: one subscription shared by
+// the top bar, sidebar, panels and dialogs, refetched on reconnect, never
+// replayed.
 
-export type NewTaskRequest = { issue: JiraIssue | null; mode: "jira" | "blank" };
+export type NewTaskRequest = {
+  issue: JiraIssue | null;
+  mode: "jira" | "blank";
+  /** Prefills a blank task from a ClickUp task; not linked for sync-back. */
+  clickup?: ClickUpTask;
+};
 
 export type IssueTrackerState = {
   connectionStatus: ConnectionStatus;
   supported: boolean;
   jira: JiraConfigView | null;
   jiraError: string | null;
+  clickupSupported: boolean;
+  clickup: ClickUpConfigView | null;
+  clickupError: string | null;
   tasks: AgentTask[];
   tasksRevision: number;
   tasksError: string | null;
   /** UI state shared across the shell. */
   jiraPanelOpen: boolean;
+  /** ClickUp shares the Jira dock: opening one panel closes the other. */
+  clickUpPanelOpen: boolean;
+  /** Whether the docked issue panel (Jira or ClickUp) fills the workspace. */
   jiraPanelExpanded: boolean;
   /** Right or bottom dock and its sizes, kept in this browser (AC29). */
   jiraDock: JiraDockPreferences;
@@ -44,6 +61,7 @@ export type IssueTrackerState = {
   selectedTaskId: string | null;
   newTask: NewTaskRequest | null;
   jiraSettingsRequested: number;
+  clickUpSettingsRequested: number;
 };
 
 let state: IssueTrackerState = {
@@ -51,16 +69,21 @@ let state: IssueTrackerState = {
   supported: false,
   jira: null,
   jiraError: null,
+  clickupSupported: false,
+  clickup: null,
+  clickupError: null,
   tasks: [],
   tasksRevision: -1,
   tasksError: null,
   jiraPanelOpen: false,
+  clickUpPanelOpen: false,
   jiraPanelExpanded: false,
   jiraDock: readJiraDock(roamgateLocalStorage),
   tasksPanelOpen: true,
   selectedTaskId: null,
   newTask: null,
   jiraSettingsRequested: 0,
+  clickUpSettingsRequested: 0,
 };
 const listeners = new Set<() => void>();
 let users = 0;
@@ -81,16 +104,39 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-/** Jira and Tasks UI shows only when Jira is on and panels are wanted (AC63). */
+/**
+ * Issue tracker and Tasks UI shows only when a tracker is on and panels are
+ * wanted (AC63). The panels preference lives with the Jira settings, and is
+ * on until someone turns it off.
+ */
 export function issuePanelsVisible(
   jira: Pick<JiraConfigView, "enabled" | "show_issue_panels"> | null,
+  clickup?: Pick<ClickUpConfigView, "enabled"> | null,
 ): boolean {
-  return !!jira && jira.enabled && jira.show_issue_panels;
+  if (!jira?.enabled && !clickup?.enabled) return false;
+  return jira ? jira.show_issue_panels : true;
 }
 
 /** The Jira panel needs a working sign-in too (AC28). */
 export function jiraPanelAvailable(jira: JiraConfigView | null): boolean {
-  return issuePanelsVisible(jira) && jira!.auth.state === "authenticated";
+  return (
+    !!jira && jira.enabled && issuePanelsVisible(jira) &&
+    jira.auth.state === "authenticated"
+  );
+}
+
+/** The ClickUp panel needs a token and a sprint. */
+export function clickUpPanelAvailable(
+  jira: Pick<JiraConfigView, "enabled" | "show_issue_panels"> | null,
+  clickup: ClickUpConfigView | null,
+): boolean {
+  return (
+    !!clickup &&
+    clickup.enabled &&
+    issuePanelsVisible(jira, clickup) &&
+    clickup.auth.state === "authenticated" &&
+    !!clickup.sprint.list_id
+  );
 }
 
 function acceptTasks(snapshot: AgentTaskSnapshot) {
@@ -110,6 +156,19 @@ export async function refreshJiraConfig() {
   } catch (error) {
     if (epoch === socketEpoch)
       publish({ jiraError: (error as Error).message });
+  }
+}
+
+export async function refreshClickUpConfig() {
+  const epoch = socketEpoch;
+  try {
+    const clickup = (await bridge.call(
+      "bridge.clickup.config.get",
+    )) as ClickUpConfigView;
+    if (epoch === socketEpoch) publish({ clickup, clickupError: null });
+  } catch (error) {
+    if (epoch === socketEpoch)
+      publish({ clickupError: (error as Error).message });
   }
 }
 
@@ -136,8 +195,10 @@ export function startIssueTrackerClient() {
       if (connectionStatus !== "connected") return;
       const capabilities = bridge.hello?.capabilities ?? {};
       const supported = capabilities.jira_integration === true;
+      const clickupSupported = capabilities.clickup_integration === true;
       // A new socket may reach a restarted bridge with lower revisions.
-      publish({ supported, tasksRevision: -1 });
+      publish({ supported, clickupSupported, tasksRevision: -1 });
+      if (clickupSupported) void refreshClickUpConfig();
       if (!supported) return;
       void refreshJiraConfig();
       if (capabilities.agent_tasks === true) void refreshAgentTasks();
@@ -189,6 +250,33 @@ export async function callJira<T>(
   return result;
 }
 
+export async function updateClickUpConfig(
+  update: ClickUpConfigUpdate,
+): Promise<ClickUpConfigView> {
+  const clickup = (await bridge.call(
+    "bridge.clickup.config.update",
+    update as Record<string, unknown>,
+  )) as ClickUpConfigView;
+  publish({ clickup, clickupError: null });
+  return clickup;
+}
+
+export async function callClickUp<T>(
+  method: string,
+  params: Record<string, unknown> = {},
+): Promise<T> {
+  const result = (await bridge.call(`bridge.clickup.${method}`, params)) as T;
+  if (
+    method === "test" ||
+    method === "config.remove" ||
+    method === "config.get"
+  )
+    publish({ clickup: result as ClickUpConfigView, clickupError: null });
+  // A fetch can change the auth state (a rejected token) or the sprint name.
+  if (method === "tasks") void refreshClickUpConfig();
+  return result;
+}
+
 export async function callTasks<T = AgentTask>(
   method: string,
   params: Record<string, unknown>,
@@ -202,13 +290,38 @@ export function activeTaskBadge(tasks: readonly AgentTask[]): number {
 
 // UI actions shared across components.
 export function setJiraPanelOpen(open: boolean) {
-  publish({ jiraPanelOpen: open, ...(open ? {} : { jiraPanelExpanded: false }) });
+  publish(
+    open
+      ? { jiraPanelOpen: true, clickUpPanelOpen: false }
+      : { jiraPanelOpen: false, jiraPanelExpanded: false },
+  );
 }
 export function toggleJiraPanel() {
   setJiraPanelOpen(!state.jiraPanelOpen);
 }
 export function setJiraPanelExpanded(expanded: boolean) {
-  publish({ jiraPanelExpanded: expanded, jiraPanelOpen: true });
+  publish({
+    jiraPanelExpanded: expanded,
+    jiraPanelOpen: true,
+    clickUpPanelOpen: false,
+  });
+}
+export function setClickUpPanelOpen(open: boolean) {
+  publish(
+    open
+      ? { clickUpPanelOpen: true, jiraPanelOpen: false }
+      : { clickUpPanelOpen: false, jiraPanelExpanded: false },
+  );
+}
+export function toggleClickUpPanel() {
+  setClickUpPanelOpen(!state.clickUpPanelOpen);
+}
+export function setClickUpPanelExpanded(expanded: boolean) {
+  publish({
+    jiraPanelExpanded: expanded,
+    clickUpPanelOpen: true,
+    jiraPanelOpen: false,
+  });
 }
 export function setJiraDock(dock: JiraDockPreferences["dock"]) {
   const jiraDock = { ...state.jiraDock, dock };
@@ -240,6 +353,10 @@ export function selectTask(id: string | null) {
 /** Asks the shell to open Configuration › Integrations › Jira (AC42). */
 export function requestJiraSettings() {
   publish({ jiraSettingsRequested: state.jiraSettingsRequested + 1 });
+}
+/** Asks the shell to open Configuration › Integrations › ClickUp. */
+export function requestClickUpSettings() {
+  publish({ clickUpSettingsRequested: state.clickUpSettingsRequested + 1 });
 }
 
 const startingTasks = new Set<string>();

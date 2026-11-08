@@ -56,8 +56,15 @@ export function taskMetaLine(task: AgentTask, now = Date.now()): string {
 
 /** Left sidebar Tasks panel (AC43, AC45–AC48). */
 export function TasksPanel() {
-  const { jira, tasks, tasksError, tasksPanelOpen, selectedTaskId, supported } =
-    useIssueTrackers();
+  const {
+    jira,
+    clickup,
+    tasks,
+    tasksError,
+    tasksPanelOpen,
+    selectedTaskId,
+    supported,
+  } = useIssueTrackers();
   const client = useConnectionClient();
   const [filter, setFilter] = useState<AgentTaskFilter>("open");
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -90,7 +97,8 @@ export function TasksPanel() {
     return () => window.removeEventListener("pointerdown", close);
   }, [menuFor]);
 
-  if (!supported || !issuePanelsVisible(jira) || !tasksPanelOpen) return null;
+  if (!supported || !issuePanelsVisible(jira, clickup) || !tasksPanelOpen)
+    return null;
 
   const counts = agentTaskFilterCounts(tasks);
   const visible = tasks.filter((task) => agentTaskMatchesFilter(task, filter));

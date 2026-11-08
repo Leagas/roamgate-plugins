@@ -11,6 +11,7 @@ import {
   prepareServiceAccess,
 } from "../config/service-manager";
 import { normalizeUpdateBaseUrl } from "../http/update";
+import { normalizeClickUpListId } from "../../../shared/clickup";
 import { parseTaskNotificationSource } from "../notifications/herdr-notification-listener";
 import { assertValidPushSubject } from "../notifications/web-push";
 import { parseLogLevel } from "../utils/logger";
@@ -166,6 +167,23 @@ export const SETTINGS: readonly Setting[] = [
     key: "ROAMGATE_WEB_PUSH_PATH",
     description: "Web Push registry file",
     validate: assertAbsolutePath,
+  },
+  {
+    key: "ROAMGATE_CLICKUP_TOKEN",
+    description: "ClickUp access token; overrides one saved in the browser",
+    secret: true,
+    validate: (value) => {
+      if (/\s/.test(value)) throw new Error("must not contain spaces");
+    },
+  },
+  {
+    key: "ROAMGATE_CLICKUP_SPRINT",
+    description:
+      "ClickUp sprint list ID or URL; overrides the browser's choice",
+    validate: (value) => {
+      if (value && !normalizeClickUpListId(value))
+        throw new Error("must be a ClickUp list ID or list URL");
+    },
   },
   {
     key: "ROAMGATE_CONNECTIONS_PATH",

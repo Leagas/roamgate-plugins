@@ -75,6 +75,8 @@ export function TabBar({
   onToggleAnnotations,
   jiraOpen = false,
   onToggleJira,
+  clickUpOpen = false,
+  onToggleClickUp,
 }: {
   mobile?: boolean;
   inspectorOpen?: boolean;
@@ -85,6 +87,9 @@ export function TabBar({
   jiraOpen?: boolean;
   /** Present only while the Jira panel is available (AC28). */
   onToggleJira?: () => void;
+  clickUpOpen?: boolean;
+  /** Present only while the ClickUp panel is available. */
+  onToggleClickUp?: () => void;
 }) {
   useShortcutPreferences();
   const s = useStoreSelector(
@@ -422,6 +427,25 @@ export function TabBar({
                   J
                 </span>
                 <span>Jira</span>
+              </button>
+            ) : null}
+            {onToggleClickUp ? (
+              <button
+                type="button"
+                className={clickUpOpen ? "is-active" : ""}
+                aria-expanded={clickUpOpen}
+                title={
+                  clickUpOpen ? "Close ClickUp sprint" : "Open ClickUp sprint"
+                }
+                onClick={onToggleClickUp}
+              >
+                <span
+                  className="clickup-mark clickup-mark-tab"
+                  aria-hidden="true"
+                >
+                  C
+                </span>
+                <span>ClickUp</span>
               </button>
             ) : null}
           </div>
