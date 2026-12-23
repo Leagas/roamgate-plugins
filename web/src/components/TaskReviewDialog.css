@@ -1,0 +1,37 @@
+.task-review-question {
+  display: grid;
+  gap: 3px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.task-review-question small {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.task-review-proposed {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.task-review-accept {
+  justify-self: start;
+}
+
+.task-review-file summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.task-review-file pre {
+  max-height: 260px;
+  margin: 6px 0 0;
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  font-size: 11px;
+  white-space: pre-wrap;
+}

@@ -186,6 +186,14 @@ export const SETTINGS: readonly Setting[] = [
     },
   },
   {
+    key: "ROAMGATE_CLICKUP_BACKLOG",
+    description: "ClickUp list ID or URL that new ClickUp tasks are created in",
+    validate: (value) => {
+      if (value && !normalizeClickUpListId(value))
+        throw new Error("must be a ClickUp list ID or list URL");
+    },
+  },
+  {
     key: "ROAMGATE_CONNECTIONS_PATH",
     description: "connection profile registry file",
     validate: assertAbsolutePath,

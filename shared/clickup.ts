@@ -72,8 +72,23 @@ export type ClickUpSprintTasks = {
   truncated: boolean;
 };
 
+/** A sprint a new task can be added to. */
+export type ClickUpSprintOption = Pick<
+  ClickUpSprint,
+  "id" | "name" | "start_at" | "due_at"
+>;
+
+export type ClickUpSprintOptions = {
+  sprints: ClickUpSprintOption[];
+  /** The sprint chosen in the ClickUp settings. */
+  current_id: string;
+};
+
 export const CLICKUP_TOKEN_ENV = "ROAMGATE_CLICKUP_TOKEN";
 export const CLICKUP_SPRINT_ENV = "ROAMGATE_CLICKUP_SPRINT";
+/** The list new ClickUp tasks are created in; `ROAMGATE_CLICKUP_BACKLOG` wins. */
+export const DEFAULT_CLICKUP_BACKLOG_LIST = "900601046558";
+export const CLICKUP_NEW_TASK_STATUS = "backlog";
 
 const LIST_ID_RE = /^[A-Za-z0-9]{1,64}$/;
 

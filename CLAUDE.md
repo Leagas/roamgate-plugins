@@ -52,10 +52,12 @@ edit or commit them.
   step snapshots), previews; local and remote (SSH) implementations.
 - `server/src/agent/`: agent session discovery and transcript projection per
   agent CLI (Claude, Codex, Grok, ...).
-- `server/src/assistant/`, `agent-tasks/`: the built-in assistant ("Ranger")
-  drivers and scheduled agent tasks.
+- `server/src/assistant/`: the built-in assistant ("Ranger") drivers and its
+  scheduled tasks.
+- `server/src/agent-tasks/`: the Tasks panel's queue, its ClickUp gates, and
+  the per-run endpoint the orchestrator reports to (`runs.ts`).
 - `server/src/integrations/clickup/`: bridge-global ClickUp; reads one sprint
-  over REST with a token from `ROAMGATE_CLICKUP_TOKEN` or the browser. Update
+  and creates backlog tasks over REST with a token from `ROAMGATE_CLICKUP_TOKEN` or the browser. Update
   `integrations` in settings with `withIntegration` so one tracker never drops
   another's settings.
 - `server/src/config/`, `http/`, `cli/`, `notifications/`: settings and data

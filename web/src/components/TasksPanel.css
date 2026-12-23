@@ -41,6 +41,16 @@
   color: inherit;
 }
 
+.tasks-filters .tasks-filters-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
 .tasks-error {
   margin: 0 0 8px;
   color: var(--danger-text);
@@ -111,10 +121,6 @@
   background: var(--success-text);
 }
 
-.task-status-icon[data-status="draft"] {
-  border-style: dashed;
-}
-
 .task-copy {
   display: grid;
   gap: 3px;
@@ -138,6 +144,29 @@
   align-items: center;
   gap: 4px;
   color: var(--danger-text);
+}
+
+.task-copy > .task-row-clickup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.task-row-clickup a {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--muted);
+}
+
+.task-row-clickup a:hover {
+  color: var(--accent);
+}
+
+.task-copy > .task-row-review {
+  color: var(--info-text);
+  font-weight: 600;
 }
 
 .task-row-menu {
@@ -171,6 +200,12 @@
 
 .task-menu button:hover {
   background: var(--border-soft);
+}
+
+.task-menu button:disabled {
+  background: transparent;
+  color: var(--muted);
+  cursor: not-allowed;
 }
 
 .task-menu .task-menu-danger {

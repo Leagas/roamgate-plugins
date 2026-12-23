@@ -1,0 +1,10 @@
+.clickup-status {
+  --clickup-status: var(--border);
+  padding: 1px 7px;
+  border: 1px solid var(--clickup-status);
+  border-radius: 5px;
+  box-shadow: inset 3px 0 0 var(--clickup-status);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}

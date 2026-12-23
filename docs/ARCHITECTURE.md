@@ -332,8 +332,8 @@ state; sends are never replayed.
 
 ClickUp is bridge-global like Ranger and never depends on a selected Herdr
 connection. The browser calls `bridge.clickup.*`
-(`config.get`, `config.update`, `config.remove`, `test`, `tasks`); the bridge
-alone talks to ClickUp's REST API v2. Its hello advertises
+(`config.get`, `config.update`, `config.remove`, `test`, `tasks`, `task`,
+`sprints`); the bridge alone talks to ClickUp's REST API v2. Its hello advertises
 `clickup_integration`.
 - **Token:** `ROAMGATE_CLICKUP_TOKEN` wins. Otherwise a token typed in the
   browser is saved to an owner-only (`0600`) `clickup-credentials.json` in the
@@ -351,15 +351,19 @@ alone talks to ClickUp's REST API v2. Its hello advertises
   changed environment variable, never inherits an old result. A 401 records
   an error; a missing sprint list does not fail the token.
 - **Tasks:** `tasks` reads the sprint list and up to ten pages of 100 tasks
-  (subtasks included, closed ones on request) and reports `truncated` beyond
-  that. Filtering and sorting happen in the browser because ClickUp's list
-  endpoint has no text search.
+  (subtasks and tasks whose home is another list included, closed ones on
+  request) and reports `truncated` beyond that. `sprints` lists the lists in
+  the configured sprint's folder. Filtering and sorting happen in the browser
+  because ClickUp's list endpoint has no text search.
 - **Panel:** docks beside the terminal, at the right or the bottom, with an
   Inspector-style resizer; the dock and a size per dock are browser
   preferences (`jiraPanelDock.v1`, a name kept from the removed Jira
   integration). Pop-out hides the terminal stage so the panel fills the
-  workspace. **＋ Task** opens a new task prefilled from the ClickUp task; the
-  task is not linked to ClickUp.
+  workspace. **＋ Task** opens a new agent task linked to the ClickUp task.
+- **New ClickUp tasks** are created with status `backlog` in
+  `ROAMGATE_CLICKUP_BACKLOG` (default `DEFAULT_CLICKUP_BACKLOG_LIST` in
+  `shared/clickup.ts`), then added to the chosen sprint. If only the sprint
+  step fails, the task is kept and the error shown on it.
 
 ## Agent tasks
 
@@ -367,22 +371,43 @@ Agent tasks are separate from Ranger's scheduled tasks. They live in
 `agent-tasks.sqlite` in the data directory (`ROAMGATE_AGENT_TASKS_PATH`),
 `user_version` 1; the bridge refuses other versions. Databases from before
 the Jira integration was removed keep its unused columns; queries name their
-columns, so both shapes load. `bridge.tasks.*`
-(`list`, `create`, `update`, `link_session`, `set_status`, `delete`) commits each
-change before publishing a revisioned `{ agent_tasks: snapshot }` push to every
+columns, so both shapes load. `bridge.tasks.*` (`list`, `create`, `update`,
+`refresh`, `check_start`, `link_session`, `start_failed`, `set_status`,
+`review_get`, `review_submit`, `delete`) commits each change before publishing a revisioned `{ agent_tasks: snapshot }` push to every
 browser; browsers drop snapshots older than the one they hold and refetch on
 reconnect.
-- **Statuses:** `draft` and `queued` can be edited and started; `link_session`
+- **Statuses:** only `queued` tasks can be edited and started; `link_session`
   records the tab, pane and terminal and moves the task to `running`. A
   task notification (see below) for that connection and pane moves it to
-  `needs_review`. `done` is set only by the user; reopening returns it to
-  `queued` without its session.
-- **Start now** runs in the browser, because launch commands are browser
-  preferences: it creates a tab in the chosen workspace, types the agent's
-  launch command, polls `agent.get` until Herdr reports the agent ready (60
-  seconds at most), links the session to the task, then sends the prompt
-  once. A failure before the link keeps the task queued with the error; after
-  the link the task stays running, so the prompt is never sent twice.
+  `needs_review`, unless the run reported that it is waiting for its workers.
+  `done` is set only by the user; reopening returns it to `queued` without its
+  session.
+- **ClickUp link:** a linked task mirrors ClickUp's title, description and
+  status; updates to the first two are refused. Browsers showing the panel call
+  `refresh` every minute and share one read per 20 seconds. The status name
+  gates the task, because ClickUp's `open` status type is the backlog column:
+  starting needs `open`; finishing needs `in review`, `ready for qa`, or a done
+  or closed status. The bridge reads ClickUp again before either.
+- **Starting** runs in the browser, because launch commands are browser
+  preferences: `check_start`, then a tab in the chosen workspace, then
+  `link_session`, then the launch command. Claude gets `/herdr CU-<id>
+  [prompt]` as a quoted startup argument; other agents have it typed once Herdr
+  reports them ready. If no agent appears within 60 seconds, `start_failed`
+  re-queues the task, unless its run already reported in.
+- **Runs:** `link_session` issues a secret URL, `/api/agent-runs/<token>`, passed
+  to Claude as `ROAMGATE_RUN_URL` with `--settings
+  .claude/roamgate.settings.json`, a file in the orchestrator's repository whose
+  hooks use it. The token (stored hashed) is the only credential, covers one
+  task, and is dropped when the task is deleted, reopened or re-queued. `POST`
+  reports a prompt or a stop with copies of the run files and open questions;
+  `GET` returns answers not yet applied. The bridge never opens the
+  orchestrator's files. SSH connections get no URL, since the agent could not
+  reach the bridge, so **Review** is unavailable there.
+- **Review:** offered while the last report is a stop with questions.
+  `review_submit` stores the answers, then the browser types `/herdr CU-<id>`
+  into the session if its agent is waiting; the orchestrator's prompt hook
+  writes the answers before the command loads. If the agent is busy or gone,
+  the answers wait for its next prompt.
 
 ## Task notifications
 

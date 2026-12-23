@@ -283,14 +283,6 @@
   overflow-wrap: anywhere;
 }
 
-.issue-panel-status-pill {
-  padding: 1px 7px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  color: var(--text);
-  font-weight: 600;
-}
-
 .issue-panel-avatar {
   display: inline-flex;
   align-items: center;

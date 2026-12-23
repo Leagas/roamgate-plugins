@@ -1,8 +1,12 @@
 import {
+  CLICKUP_NEW_TASK_STATUS,
+  DEFAULT_CLICKUP_BACKLOG_LIST,
   normalizeClickUpListId,
   type ClickUpConfigUpdate,
   type ClickUpConfigView,
+  type ClickUpSprintOptions,
   type ClickUpSprintTasks,
+  type ClickUpTask,
 } from "../../../../shared/clickup";
 import { roamgateEnv } from "../../config/environment";
 import {
@@ -171,19 +175,77 @@ export function createClickUpService(options: ClickUpServiceOptions) {
     return view();
   }
 
+  function requireSprint(settings: ClickUpSettings | undefined): string {
+    const { listId, sprintSource } = resolve(settings);
+    if (listId) return listId;
+    if (sprintSource === "env")
+      throw new ClickUpError(
+        "ROAMGATE_CLICKUP_SPRINT is not a ClickUp list ID or list URL.",
+        "clickup_not_configured",
+      );
+    throw notConfigured("sprint");
+  }
+
+  async function sprints(): Promise<ClickUpSprintOptions> {
+    const listId = requireSprint(await options.readSettings());
+    return {
+      sprints: await withToken((api) => api.siblingSprints(listId)),
+      current_id: listId,
+    };
+  }
+
+  async function task(id: unknown): Promise<ClickUpTask> {
+    if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(id))
+      throw new Error("Invalid ClickUp task.");
+    return withToken((api) => api.task(id));
+  }
+
+  /**
+   * Creates a backlog task and optionally adds it to a sprint. A failed
+   * sprint step returns a warning: the task exists, so it must not be retried.
+   */
+  async function createTask(input: {
+    name: string;
+    description: string;
+    sprintId?: string | null;
+  }): Promise<{ task: ClickUpTask; warning: string | null }> {
+    const configured = envValue(env(), "CLICKUP_BACKLOG");
+    const backlog = normalizeClickUpListId(
+      configured ?? DEFAULT_CLICKUP_BACKLOG_LIST,
+    );
+    if (!backlog)
+      throw new ClickUpError(
+        "ROAMGATE_CLICKUP_BACKLOG is not a ClickUp list ID or list URL.",
+        "clickup_not_configured",
+      );
+    const sprintId = input.sprintId
+      ? normalizeClickUpListId(input.sprintId)
+      : null;
+    if (input.sprintId && !sprintId) throw new Error("Invalid sprint.");
+    return withToken(async (api) => {
+      const created = await api.createTask(backlog, {
+        name: input.name,
+        description: input.description,
+        status: CLICKUP_NEW_TASK_STATUS,
+      });
+      if (!sprintId) return { task: created, warning: null };
+      try {
+        await api.addTaskToList(sprintId, created.id);
+        return { task: created, warning: null };
+      } catch (error) {
+        return {
+          task: created,
+          warning: `Created in ClickUp but not added to the sprint: ${(error as Error).message}`,
+        };
+      }
+    });
+  }
+
   async function sprintTasks(params: {
     include_closed?: unknown;
   }): Promise<ClickUpSprintTasks> {
     const settings = await options.readSettings();
-    const { listId, sprintSource } = resolve(settings);
-    if (!listId) {
-      if (sprintSource === "env")
-        throw new ClickUpError(
-          "ROAMGATE_CLICKUP_SPRINT is not a ClickUp list ID or list URL.",
-          "clickup_not_configured",
-        );
-      throw notConfigured("sprint");
-    }
+    const listId = requireSprint(settings);
     return withToken(async (api, token) => {
       const fingerprint = tokenFingerprint(token);
       // The panel's "Assignee: Me" needs the account, which an environment
@@ -293,11 +355,15 @@ export function createClickUpService(options: ClickUpServiceOptions) {
         return testConnection();
       case "bridge.clickup.tasks":
         return sprintTasks(params);
+      case "bridge.clickup.sprints":
+        return sprints();
+      case "bridge.clickup.task":
+        return task(params.id);
       default:
         throw new Error(`unknown ClickUp method: ${method}`);
     }
   }
 
-  return { handle, view };
+  return { handle, view, task, createTask };
 }
 export type ClickUpService = ReturnType<typeof createClickUpService>;

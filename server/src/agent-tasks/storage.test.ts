@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentTask } from "../../../shared/agentTasks";
+import type { AgentRunRecord } from "./runs";
 import { openAgentTaskStorage } from "./storage";
 
 const directories: string[] = [];
@@ -21,7 +22,17 @@ function tempPath() {
 const task: AgentTask = {
   id: "t1",
   title: "Fix LMS back-button redirect",
-  prompt: "Fix the redirect after pressing Back",
+  description: "Fix the redirect after pressing Back",
+  prompt: "Only the web app",
+  clickup: {
+    id: "86abc",
+    custom_id: null,
+    url: "https://app.clickup.com/t/86abc",
+    status: "Open",
+    status_type: "custom",
+    status_color: "#4194f6",
+  },
+  review: null,
   status: "running",
   connection_id: "local",
   workspace_id: "w1",
@@ -90,8 +101,39 @@ test("a database with the old Jira columns still opens and saves", () => {
 
   const storage = openAgentTaskStorage(path);
   expect(storage.list().map((entry) => entry.id)).toEqual(["old"]);
+  // The old prompt was the task's text, and drafts are now queued.
+  expect(storage.list()[0]).toMatchObject({
+    description: "p",
+    prompt: "",
+    status: "queued",
+    clickup: null,
+  });
   expect(storage.list()[0]).not.toHaveProperty("jira_key");
   storage.put(task);
   expect(storage.list().map((entry) => entry.id)).toEqual(["t1", "old"]);
   storage.close();
+});
+
+test("a run is stored beside its task and removed with it", () => {
+  const path = tempPath();
+  const storage = openAgentTaskStorage(path);
+  const run: AgentRunRecord = {
+    task_id: "t1",
+    token_hash: "h",
+    event: "stop",
+    next: "human",
+    why: null,
+    files: [{ path: "task.md", content: "# T" }],
+    questions: [],
+    answers: {},
+    updated_at: task.updated_at,
+  };
+  storage.put(task);
+  storage.putRun(run);
+  storage.close();
+  const reopened = openAgentTaskStorage(path);
+  expect(reopened.runs()).toEqual([run]);
+  reopened.remove("t1");
+  expect(reopened.runs()).toEqual([]);
+  reopened.close();
 });

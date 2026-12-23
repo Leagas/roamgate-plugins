@@ -78,9 +78,10 @@ describe("createClickUpApi", () => {
     expect(calls[0].url.startsWith(`${CLICKUP_API_BASE}/list/901/task?`)).toBe(
       true,
     );
-    expect(new URL(calls[0].url).searchParams.get("include_closed")).toBe(
-      "true",
-    );
+    const query = new URL(calls[0].url).searchParams;
+    expect(query.get("include_closed")).toBe("true");
+    // Without this ClickUp omits tasks whose home list is not the sprint.
+    expect(query.get("include_timl")).toBe("true");
   });
 
   test("stops at a short page when last_page is missing", async () => {
@@ -150,5 +151,65 @@ describe("createClickUpApi", () => {
       folder: "Sprints",
       space: "Engineering",
     });
+  });
+
+  test("creates a task and adds it to a sprint", async () => {
+    const calls: unknown[] = [];
+    const api = createClickUpApi({
+      fetch: async (url, init) => {
+        calls.push([
+          init?.method ?? "GET",
+          url.slice(CLICKUP_API_BASE.length),
+          init?.body ? JSON.parse(String(init.body)) : undefined,
+        ]);
+        return Response.json(rawTask);
+      },
+      token: () => "pk_secret",
+    });
+    const created = await api.createTask("900", {
+      name: "T",
+      description: "**D**",
+      status: "backlog",
+    });
+    expect(created.id).toBe("86abc");
+    await api.addTaskToList("901", created.id);
+    await api.task("86abc");
+    expect(calls).toEqual([
+      [
+        "POST",
+        "/list/900/task",
+        { name: "T", markdown_content: "**D**", status: "backlog" },
+      ],
+      ["POST", "/list/901/task/86abc", {}],
+      ["GET", "/task/86abc?include_markdown_description=true", undefined],
+    ]);
+  });
+
+  test("sprints are the lists of the sprint's folder, newest first", async () => {
+    const list = (id: string, start: string | null) => ({
+      id,
+      name: `S${id}`,
+      start_date: start,
+    });
+    const respond = (folder: unknown) =>
+      createClickUpApi({
+        fetch: async (url) =>
+          Response.json(
+            url.includes("/folder/55/list")
+              ? {
+                  lists: [
+                    list("1", "1000"),
+                    list("2", "2000"),
+                    list("3", null),
+                  ],
+                }
+              : { ...list("1", "1000"), folder },
+          ),
+        token: () => "pk_secret",
+      });
+    const ids = async (folder: unknown) =>
+      (await respond(folder).siblingSprints("1")).map((sprint) => sprint.id);
+    expect(await ids({ id: "55" })).toEqual(["2", "1", "3"]);
+    expect(await ids({ id: "55", hidden: true })).toEqual(["1"]);
   });
 });

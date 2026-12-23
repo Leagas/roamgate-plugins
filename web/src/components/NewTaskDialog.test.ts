@@ -1,11 +1,23 @@
 import { expect, test } from "bun:test";
-import { canCreateTask } from "./NewTaskDialog";
+import { canSaveTask } from "./NewTaskDialog";
 
-test("Create task needs a title, a prompt, and for Start now a workspace and agent (AC60)", () => {
-  const form = { title: "T", prompt: "P", start: "queue" as const, workspaceId: "", agent: "" };
-  expect(canCreateTask(form)).toBe(true);
-  expect(canCreateTask({ ...form, title: " " })).toBe(false);
-  expect(canCreateTask({ ...form, prompt: "" })).toBe(false);
-  expect(canCreateTask({ ...form, start: "now" })).toBe(false);
-  expect(canCreateTask({ ...form, start: "now", workspaceId: "w1", agent: "claude" })).toBe(true);
+test("a task needs a title, and Start now a workspace, an agent and an Open ClickUp task", () => {
+  const form = {
+    title: "T",
+    start: "queue" as const,
+    workspaceId: "",
+    agent: "",
+    startBlock: "Not open",
+  };
+  expect(canSaveTask(form)).toBe(true);
+  expect(canSaveTask({ ...form, title: " " })).toBe(false);
+  const now = {
+    ...form,
+    start: "now" as const,
+    workspaceId: "w1",
+    agent: "claude",
+  };
+  expect(canSaveTask(now)).toBe(false);
+  expect(canSaveTask({ ...now, startBlock: null })).toBe(true);
+  expect(canSaveTask({ ...now, startBlock: null, agent: "" })).toBe(false);
 });

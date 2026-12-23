@@ -2,7 +2,6 @@ import { useEffect, useSyncExternalStore } from "react";
 import {
   activeAgentTaskCount,
   type AgentTask,
-  type AgentTaskSession,
   type AgentTaskSnapshot,
 } from "../../shared/agentTasks";
 import type {
@@ -10,9 +9,7 @@ import type {
   ClickUpConfigView,
   ClickUpTask,
 } from "../../shared/clickup";
-import { bridge, type ConnectionClient, type ConnectionStatus } from "./api";
-import { parseAgentIntegrations } from "./agentIntegrations";
-import { startAgentTask } from "./agentTaskStart";
+import { bridge, type ConnectionStatus } from "./api";
 import { roamgateLocalStorage } from "./browserStorage";
 import {
   readIssueDock,
@@ -20,14 +17,13 @@ import {
   writeIssueDock,
   type IssueDockPreferences,
 } from "./issueDock";
-import { store } from "./store";
 
 // ClickUp and agent tasks are bridge-global: one subscription shared by the
 // top bar, sidebar, panels and dialogs, refetched on reconnect, never
 // replayed.
 
 export type NewTaskRequest = {
-  /** Prefills the task from a ClickUp task; the task is not linked to it. */
+  /** Links the new task to this ClickUp task. */
   clickup?: ClickUpTask;
 };
 
@@ -143,6 +139,18 @@ export async function refreshAgentTasks() {
   }
 }
 
+/** Reads linked tasks from ClickUp again; changes arrive as a task push. */
+export async function refreshLinkedTasks() {
+  const epoch = socketEpoch;
+  try {
+    await bridge.call("bridge.tasks.refresh");
+    if (epoch === socketEpoch) publish({ tasksError: null });
+  } catch (error) {
+    if (epoch === socketEpoch)
+      publish({ tasksError: (error as Error).message });
+  }
+}
+
 export function startIssueTrackerClient() {
   users++;
   if (users === 1) {
@@ -211,8 +219,9 @@ export async function callClickUp<T>(
 export async function callTasks<T = AgentTask>(
   method: string,
   params: Record<string, unknown>,
+  timeoutMs?: number,
 ): Promise<T> {
-  return (await bridge.call(`bridge.tasks.${method}`, params)) as T;
+  return (await bridge.call(`bridge.tasks.${method}`, params, timeoutMs)) as T;
 }
 
 export function activeTaskBadge(tasks: readonly AgentTask[]): number {
@@ -259,65 +268,4 @@ export function selectTask(id: string | null) {
 /** Asks the shell to open Configuration › Integrations › ClickUp. */
 export function requestClickUpSettings() {
   publish({ clickUpSettingsRequested: state.clickUpSettingsRequested + 1 });
-}
-
-const startingTasks = new Set<string>();
-
-/**
- * Starts a draft or queued task in the active connection (AC58). A failure
- * leaves it queued with the error on its row and in a toast (AC59).
- */
-export async function runAgentTask(
-  task: AgentTask,
-  client: ConnectionClient,
-): Promise<boolean> {
-  if (startingTasks.has(task.id)) return false;
-  startingTasks.add(task.id);
-  let linked = false;
-  const link = async (session: AgentTaskSession) => {
-    await callTasks("link_session", {
-      id: task.id,
-      connection_id: client.connectionId,
-      workspace_id: task.workspace_id,
-      agent: task.agent,
-      session,
-    });
-    linked = true;
-  };
-  try {
-    if (!task.workspace_id || !task.agent)
-      throw new Error("Choose a workspace and an agent before starting.");
-    if (task.connection_id && task.connection_id !== client.connectionId)
-      throw new Error(
-        "This task belongs to another server. Switch to it to start the task.",
-      );
-    const integrations = parseAgentIntegrations(
-      await client.call("integration.list"),
-    );
-    const integration = integrations.find((item) => item.target === task.agent);
-    await startAgentTask(
-      { client, createTab: (workspaceId) => store.createTab(workspaceId), link },
-      {
-        workspaceId: task.workspace_id,
-        agent: task.agent,
-        agentCommand: integration?.command ?? task.agent,
-        prompt: task.prompt,
-      },
-    );
-    return true;
-  } catch (error) {
-    const message = (error as Error).message || "The agent did not start.";
-    // Once linked the task is running with its tab: never re-queue it, so a
-    // later Start can't open a second session and send the prompt again.
-    if (!linked)
-      await callTasks("set_status", {
-        id: task.id,
-        status: "queued",
-        error: message,
-      }).catch(() => undefined);
-    store.notify({ kind: "error", message: "Task could not start", detail: message });
-    return false;
-  } finally {
-    startingTasks.delete(task.id);
-  }
 }

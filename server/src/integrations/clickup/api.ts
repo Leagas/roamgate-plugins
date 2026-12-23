@@ -2,6 +2,7 @@ import {
   CLICKUP_AUTH_ERROR_PREFIX,
   initialsFor,
   type ClickUpSprint,
+  type ClickUpSprintOption,
   type ClickUpStatusType,
   type ClickUpTask,
 } from "../../../../shared/clickup";
@@ -45,6 +46,15 @@ export type ClickUpUser = { id: string; name: string };
 export type ClickUpApi = {
   user(): Promise<ClickUpUser>;
   sprint(listId: string): Promise<Omit<ClickUpSprint, "url">>;
+  /** The lists in the same folder as this sprint, newest first. */
+  siblingSprints(listId: string): Promise<ClickUpSprintOption[]>;
+  task(taskId: string): Promise<ClickUpTask>;
+  createTask(
+    listId: string,
+    input: { name: string; description: string; status: string },
+  ): Promise<ClickUpTask>;
+  /** Adds a task to another list and keeps it in its own. */
+  addTaskToList(listId: string, taskId: string): Promise<void>;
   /** Every task in the list, up to MAX_PAGES pages. */
   tasks(
     listId: string,
@@ -99,10 +109,11 @@ export function parseClickUpTask(raw: unknown): ClickUpTask | null {
     id,
     custom_id: str(task.custom_id) || null,
     name: str(task.name) || "(untitled)",
-    description: (str(task.text_content) || str(task.description)).slice(
-      0,
-      DESCRIPTION_LIMIT,
-    ),
+    description: (
+      str(task.markdown_description) ||
+      str(task.text_content) ||
+      str(task.description)
+    ).slice(0, DESCRIPTION_LIMIT),
     status: str(status.status),
     status_type: STATUS_TYPES.has(statusType) ? statusType : "custom",
     status_color: str(status.color) || null,
@@ -146,13 +157,18 @@ export function createClickUpApi(options: {
 }): ClickUpApi {
   const base = options.baseUrl ?? CLICKUP_API_BASE;
 
-  async function get(path: string): Promise<Json> {
+  async function request(
+    path: string,
+    { body, missing }: { body?: Json; missing?: string } = {},
+  ): Promise<Json> {
     let response: Response;
     try {
       response = await options.fetch(`${base}${path}`, {
+        ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
         headers: {
           Authorization: options.token(),
           Accept: "application/json",
+          ...(body ? { "Content-Type": "application/json" } : {}),
         },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
@@ -166,7 +182,8 @@ export function createClickUpApi(options: {
       throw clickUpAuthError(await errorDetail(response));
     if (response.status === 404)
       throw new ClickUpError(
-        "ClickUp could not find that sprint list. Check the sprint list ID.",
+        missing ??
+          "ClickUp could not find that sprint list. Check the sprint list ID.",
         "clickup_not_found",
       );
     if (response.status === 429)
@@ -180,6 +197,27 @@ export function createClickUpApi(options: {
         "clickup_request_failed",
       );
     return obj(await response.json());
+  }
+
+  const get = (path: string, missing?: string) => request(path, { missing });
+
+  function parsedTask(raw: Json): ClickUpTask {
+    const task = parseClickUpTask(raw);
+    if (!task)
+      throw new ClickUpError(
+        "ClickUp returned an unexpected task.",
+        "clickup_request_failed",
+      );
+    return task;
+  }
+
+  function sprintOption(list: Json): ClickUpSprintOption {
+    return {
+      id: str(list.id),
+      name: str(list.name) || str(list.id),
+      start_at: isoFromMillis(list.start_date),
+      due_at: isoFromMillis(list.due_date),
+    };
   }
 
   return {
@@ -201,6 +239,51 @@ export function createClickUpApi(options: {
         space: str(obj(list.space).name) || null,
       };
     },
+    async siblingSprints(listId) {
+      const list = await get(`/list/${encodeURIComponent(listId)}`);
+      const folder = obj(list.folder);
+      const folderId = str(folder.id);
+      // A list outside any folder reports a hidden one that cannot be listed.
+      const lists =
+        folderId && folder.hidden !== true
+          ? (
+              await get(
+                `/folder/${encodeURIComponent(folderId)}/list?archived=false`,
+              )
+            ).lists
+          : [list];
+      return (Array.isArray(lists) ? lists : [])
+        .map((entry) => sprintOption(obj(entry)))
+        .filter((entry) => entry.id)
+        .sort(
+          (a, b) =>
+            (b.start_at ?? "").localeCompare(a.start_at ?? "") ||
+            b.name.localeCompare(a.name, undefined, { numeric: true }),
+        );
+    },
+    async task(taskId) {
+      return parsedTask(
+        await get(
+          `/task/${encodeURIComponent(taskId)}?include_markdown_description=true`,
+          "That ClickUp task no longer exists.",
+        ),
+      );
+    },
+    async createTask(listId, { name, description, status }) {
+      return parsedTask(
+        await request(`/list/${encodeURIComponent(listId)}/task`, {
+          body: { name, markdown_content: description, status },
+          missing:
+            "ClickUp could not find the backlog list. Check ROAMGATE_CLICKUP_BACKLOG.",
+        }),
+      );
+    },
+    async addTaskToList(listId, taskId) {
+      await request(
+        `/list/${encodeURIComponent(listId)}/task/${encodeURIComponent(taskId)}`,
+        { body: {}, missing: "ClickUp could not find that sprint." },
+      );
+    },
     async tasks(listId, { includeClosed }) {
       const tasks: ClickUpTask[] = [];
       let teamId: string | null = null;
@@ -208,6 +291,9 @@ export function createClickUpApi(options: {
         const query = new URLSearchParams({
           page: String(page),
           subtasks: "true",
+          // Sprint tasks usually live in another list (the backlog) and are
+          // only added to the sprint; ClickUp leaves those out by default.
+          include_timl: "true",
           include_closed: includeClosed ? "true" : "false",
           order_by: "updated",
         });

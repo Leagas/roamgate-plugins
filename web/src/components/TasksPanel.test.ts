@@ -24,5 +24,7 @@ test("task rows show status or agent, and elapsed time (AC46)", () => {
     "Queued · claude",
   );
   expect(taskMetaLine({ ...base, status: "needs_review" })).toBe("Needs review");
-  expect(taskMetaLine({ ...base, status: "draft" })).toBe("Draft · Unassigned");
+  expect(taskMetaLine({ ...base, status: "queued" })).toBe(
+    "Queued · Unassigned",
+  );
 });

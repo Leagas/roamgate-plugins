@@ -227,6 +227,7 @@ environment file. `roamgate --help` lists everything.
 | `ROAMGATE_ASSISTANT_DIR`                               | Ranger data directory                                                                           |
 | `ROAMGATE_CLICKUP_TOKEN`                               | ClickUp access token; overrides one entered in the browser ([ClickUp](#clickup))                |
 | `ROAMGATE_CLICKUP_SPRINT`                              | ClickUp sprint list ID or URL; overrides the browser's choice ([ClickUp](#clickup))             |
+| `ROAMGATE_CLICKUP_BACKLOG`                             | List ID or URL that **Create ClickUp Task** creates tasks in                                    |
 | `ROAMGATE_CLICKUP_CREDENTIALS_PATH`                    | Token entered in the browser (default `clickup-credentials.json` in the data directory)         |
 | `ROAMGATE_AGENT_TASKS_PATH`                            | Agent task database (default `agent-tasks.sqlite` in the data directory)                        |
 | `ROAMGATE_WEB_PUSH_PATH` / `ROAMGATE_WEB_PUSH_SUBJECT` | [Web Push](#web-push-notifications)                                                             |

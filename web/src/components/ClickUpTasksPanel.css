@@ -3,12 +3,6 @@
   text-decoration: line-through;
 }
 
-.clickup-panel .clickup-status {
-  --clickup-status: var(--border);
-  border-color: var(--clickup-status);
-  box-shadow: inset 3px 0 0 var(--clickup-status);
-}
-
 .clickup-panel .clickup-tag {
   padding: 0 5px;
   border-radius: 4px;

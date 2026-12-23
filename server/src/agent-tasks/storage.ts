@@ -15,13 +15,15 @@ import {
 } from "../../../shared/agentTasks";
 import { assertSafeDataPath, dataRoot } from "../config/data-paths";
 import { roamgateEnv } from "../config/environment";
+import type { AgentRunRecord } from "./runs";
 
 // Separate from Ranger's tasks.sqlite so its versioned rollback contract is
 // untouched. Rows are written one at a time; each change commits before the
 // service publishes it. Databases created before the Jira integration was
 // removed keep its unused, nullable or defaulted columns (preset_id, jira_key,
 // jira_issue, sync_back, sync_result); every query names its columns, so both
-// shapes work under version 1.
+// shapes work under version 1. Columns added since (description, clickup) are
+// nullable, so an older bridge still opens the file.
 export const AGENT_TASKS_SCHEMA_VERSION = 1;
 
 const schema = `
@@ -39,12 +41,20 @@ const schema = `
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS agent_task_runs (
+    task_id TEXT PRIMARY KEY,
+    record TEXT NOT NULL
+  );
 `;
+const ADDED_COLUMNS = ["description", "clickup"];
 
 type Row = {
   id: string;
   title: string;
+  /** Null in rows from before descriptions, which kept that text in prompt. */
+  description: string | null;
   prompt: string;
+  clickup: string | null;
   status: string;
   connection_id: string | null;
   workspace_id: string | null;
@@ -59,7 +69,11 @@ type Row = {
 export type AgentTaskStorage = {
   list(): AgentTask[];
   put(task: AgentTask): void;
+  /** Removes the task and its run. */
   remove(id: string): void;
+  runs(): AgentRunRecord[];
+  putRun(run: AgentRunRecord): void;
+  removeRun(taskId: string): void;
   close(): void;
 };
 
@@ -79,12 +93,18 @@ function json<T>(value: string | null): T | null {
 }
 
 function fromRow(row: Row): AgentTask | null {
-  if (!AGENT_TASK_STATUSES.includes(row.status as AgentTaskStatus)) return null;
+  // Drafts were removed; an old one is a queued task.
+  const status = row.status === "draft" ? "queued" : row.status;
+  if (!AGENT_TASK_STATUSES.includes(status as AgentTaskStatus)) return null;
   return {
     id: row.id,
     title: row.title,
-    prompt: row.prompt,
-    status: row.status as AgentTaskStatus,
+    description: row.description ?? row.prompt,
+    prompt: row.description === null ? "" : row.prompt,
+    clickup: json(row.clickup),
+    // Derived from the run by the service.
+    review: null,
+    status: status as AgentTaskStatus,
     connection_id: row.connection_id,
     workspace_id: row.workspace_id,
     agent: row.agent,
@@ -124,6 +144,15 @@ export function openAgentTaskStorage(path = agentTasksPath()): AgentTaskStorage 
       throw new Error("Unsupported agent task database version");
     db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL");
     db.exec(schema);
+    const columns = new Set(
+      db
+        .query<{ name: string }, []>("PRAGMA table_info(agent_tasks)")
+        .all()
+        .map((column) => column.name),
+    );
+    for (const column of ADDED_COLUMNS)
+      if (!columns.has(column))
+        db.exec(`ALTER TABLE agent_tasks ADD COLUMN ${column} TEXT`);
     db.exec(`PRAGMA user_version = ${AGENT_TASKS_SCHEMA_VERSION}`);
     for (const sidecar of [`${path}-wal`, `${path}-shm`])
       if (existsSync(sidecar)) chmodSync(sidecar, 0o600);
@@ -133,14 +162,23 @@ export function openAgentTaskStorage(path = agentTasksPath()): AgentTaskStorage 
   }
   const insert = db.query(
     `INSERT OR REPLACE INTO agent_tasks (
-      id, title, prompt, status, connection_id, workspace_id, agent, session,
-      started_at, last_error, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id, title, description, prompt, clickup, status, connection_id,
+      workspace_id, agent, session, started_at, last_error, created_at,
+      updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const remove = db.query("DELETE FROM agent_tasks WHERE id = ?");
+  const selectRuns = db.query<{ record: string }, []>(
+    "SELECT record FROM agent_task_runs",
+  );
+  const insertRun = db.query(
+    "INSERT OR REPLACE INTO agent_task_runs (task_id, record) VALUES (?, ?)",
+  );
+  const removeRun = db.query("DELETE FROM agent_task_runs WHERE task_id = ?");
   const select = db.query<Row, []>(
-    `SELECT id, title, prompt, status, connection_id, workspace_id, agent,
-      session, started_at, last_error, created_at, updated_at
+    `SELECT id, title, description, prompt, clickup, status, connection_id,
+      workspace_id, agent, session, started_at, last_error, created_at,
+      updated_at
     FROM agent_tasks ORDER BY created_at DESC, id`,
   );
   return {
@@ -153,7 +191,9 @@ export function openAgentTaskStorage(path = agentTasksPath()): AgentTaskStorage 
       insert.run(
         task.id,
         task.title,
+        task.description,
         task.prompt,
+        task.clickup ? JSON.stringify(task.clickup) : null,
         task.status,
         task.connection_id,
         task.workspace_id,
@@ -166,7 +206,21 @@ export function openAgentTaskStorage(path = agentTasksPath()): AgentTaskStorage 
       );
     },
     remove(id) {
-      remove.run(id);
+      db.transaction(() => {
+        remove.run(id);
+        removeRun.run(id);
+      })();
+    },
+    runs: () =>
+      selectRuns
+        .all()
+        .map((row) => json<AgentRunRecord>(row.record))
+        .filter((run): run is AgentRunRecord => run !== null),
+    putRun(run) {
+      insertRun.run(run.task_id, JSON.stringify(run));
+    },
+    removeRun(taskId) {
+      removeRun.run(taskId);
     },
     close() {
       if (closed) return;
@@ -181,6 +235,7 @@ export function createMemoryAgentTaskStorage(
   initial: AgentTask[] = [],
 ): AgentTaskStorage {
   const tasks = new Map(initial.map((task) => [task.id, { ...task }]));
+  const runs = new Map<string, AgentRunRecord>();
   return {
     list: () =>
       [...tasks.values()]
@@ -191,6 +246,14 @@ export function createMemoryAgentTaskStorage(
     },
     remove: (id) => {
       tasks.delete(id);
+      runs.delete(id);
+    },
+    runs: () => [...runs.values()].map((run) => ({ ...run })),
+    putRun: (run) => {
+      runs.set(run.task_id, { ...run });
+    },
+    removeRun: (taskId) => {
+      runs.delete(taskId);
     },
     close: () => undefined,
   };

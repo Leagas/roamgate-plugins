@@ -1,4 +1,4 @@
-import { clickUpTaskRef, type ClickUpTask } from "../../shared/clickup";
+import type { ClickUpTask } from "../../shared/clickup";
 
 // Filtering happens in the browser: the bridge returns the whole sprint, and
 // ClickUp's list endpoint has no text search.
@@ -78,13 +78,7 @@ export function clickUpStatuses(tasks: readonly ClickUpTask[]): string[] {
   return [...new Set(tasks.map((task) => task.status).filter(Boolean))];
 }
 
-/** The prompt a new task starts with. */
-export function defaultClickUpPrompt(task: ClickUpTask): string {
-  return [
-    `Work on ClickUp task ${clickUpTaskRef(task)}: ${task.name}.`,
-    task.url ? `Task: ${task.url}` : "",
-    task.description,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+/** ClickUp sends hex colors; anything else is ignored rather than styled. */
+export function clickUpColor(value: string | null): string | undefined {
+  return value && /^#[0-9a-f]{3,8}$/i.test(value) ? value : undefined;
 }

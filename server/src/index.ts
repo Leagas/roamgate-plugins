@@ -107,6 +107,10 @@ import {
   updateGuiSettings,
   worktreeRemoveCommandFor,
 } from "./config/gui-settings";
+import {
+  AGENT_RUN_PATH,
+  handleAgentRunRequest,
+} from "./agent-tasks/runs";
 import { createAgentTaskService } from "./agent-tasks/service";
 import { openAgentTaskStorage } from "./agent-tasks/storage";
 import { createClickUpCredentialStore } from "./integrations/clickup/credentials";
@@ -580,10 +584,30 @@ const clickUpService = createClickUpService({
   fetch: (input, init) => fetch(input, init),
 });
 
+/** Agents on an SSH host cannot reach this bridge, so they get no run URL. */
+function agentRunUrl(connectionId: string | null, token: string) {
+  const profile = connectionProfiles
+    .list()
+    .find((entry) => entry.id === connectionId);
+  if (
+    profile?.type !== "local" ||
+    (profile.id === LEGACY_DEFAULT_CONNECTION_ID && config.sshHost)
+  )
+    return null;
+  const host = ["0.0.0.0", "::", "localhost"].includes(config.host)
+    ? "127.0.0.1"
+    : config.host.includes(":")
+      ? `[${config.host}]`
+      : config.host;
+  return `${config.tls ? "https" : "http"}://${host}:${config.port}${AGENT_RUN_PATH}${token}`;
+}
+
 function openAgentTasks() {
   try {
     return createAgentTaskService({
       storage: openAgentTaskStorage(),
+      clickup: clickUpService,
+      runUrl: agentRunUrl,
       publish: (snapshot) => {
         const payload = JSON.stringify({ agent_tasks: snapshot });
         for (const ws of clients)
@@ -1856,6 +1880,11 @@ function main() {
               }
             }
             return response;
+          }
+
+          // Started agents report here; the secret in the path is per task.
+          if (url.pathname.startsWith(AGENT_RUN_PATH)) {
+            return handleAgentRunRequest(req, url.pathname, agentTaskService);
           }
 
           // Authentication is bypassed only for development loopback listeners.

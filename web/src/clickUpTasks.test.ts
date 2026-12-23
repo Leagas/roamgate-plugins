@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { ClickUpTask } from "../../shared/clickup";
 import {
+  clickUpColor,
   clickUpStatuses,
-  defaultClickUpPrompt,
   filterClickUpTasks,
 } from "./clickUpTasks";
 
@@ -107,8 +107,8 @@ test("clickUpStatuses keeps first-seen order", () => {
   ]);
 });
 
-test("the default prompt names the task and links it", () => {
-  expect(defaultClickUpPrompt(tasks[0])).toBe(
-    "Work on ClickUp task #a: Fix login.\n\nTask: https://app.clickup.com/t/1",
-  );
+test("clickUpColor only accepts hex colors", () => {
+  expect(clickUpColor("#4194f6")).toBe("#4194f6");
+  expect(clickUpColor("red;background:url(x)")).toBeUndefined();
+  expect(clickUpColor(null)).toBeUndefined();
 });

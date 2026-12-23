@@ -1,8 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { ClickUpError, clickUpAuthError, type ClickUpApi } from "./api";
+import type { ClickUpTask } from "../../../../shared/clickup";
 import { createMemoryClickUpCredentialStore } from "./credentials";
 import { createClickUpService } from "./service";
 import type { ClickUpSettings } from "./settings";
+
+const clickUpTask = {
+  id: "86abc",
+  name: "T",
+  status: "backlog",
+} as ClickUpTask;
 
 function fakeApi(overrides: Partial<ClickUpApi> = {}): ClickUpApi {
   return {
@@ -16,6 +23,12 @@ function fakeApi(overrides: Partial<ClickUpApi> = {}): ClickUpApi {
       space: "Engineering",
     }),
     tasks: async () => ({ tasks: [], truncated: false, teamId: "9012345" }),
+    siblingSprints: async (id) => [
+      { id, name: "Sprint 14", start_at: null, due_at: null },
+    ],
+    task: async (id) => ({ ...clickUpTask, id }),
+    createTask: async () => clickUpTask,
+    addTaskToList: async () => undefined,
     ...overrides,
   };
 }
@@ -256,5 +269,77 @@ describe("ClickUp service", () => {
     expect(credentials.read()).toBeNull();
     expect(settings()).toBeUndefined();
     expect(view.enabled).toBe(false);
+  });
+
+  test("new tasks go to the backlog list, then to the chosen sprint", async () => {
+    const calls: unknown[] = [];
+    const api = fakeApi({
+      createTask: async (listId, input) => {
+        calls.push([listId, input]);
+        return clickUpTask;
+      },
+      addTaskToList: async (listId, taskId) => {
+        calls.push([listId, taskId]);
+      },
+    });
+    const { service } = setup({ token: "pk_saved", api });
+    const input = { name: "T", description: "D" };
+    expect(await service.createTask(input)).toEqual({
+      task: clickUpTask,
+      warning: null,
+    });
+    await service.createTask({ ...input, sprintId: "901" });
+    const body = { ...input, status: "backlog" };
+    expect(calls).toEqual([
+      ["900601046558", body],
+      ["900601046558", body],
+      ["901", "86abc"],
+    ]);
+    calls.length = 0;
+    await setup({
+      env: { ROAMGATE_CLICKUP_BACKLOG: "https://app.clickup.com/1/v/li/77" },
+      token: "pk_saved",
+      api,
+    }).service.createTask(input);
+    expect(calls).toEqual([["77", body]]);
+    await expect(
+      service.createTask({ ...input, sprintId: "not a list" }),
+    ).rejects.toThrow("Invalid sprint");
+    expect(calls).toHaveLength(1);
+  });
+
+  test("a failed sprint step keeps the created task", async () => {
+    const { service } = setup({
+      token: "pk_saved",
+      api: fakeApi({
+        addTaskToList: async () => {
+          throw new ClickUpError("nope", "clickup_request_failed");
+        },
+      }),
+    });
+    const result = await service.createTask({
+      name: "T",
+      description: "",
+      sprintId: "901",
+    });
+    expect(result.task).toBe(clickUpTask);
+    expect(result.warning).toContain("not added to the sprint: nope");
+  });
+
+  test("lists sprints around the configured one and reads single tasks", async () => {
+    const { service } = setup({
+      token: "pk_saved",
+      settings: { enabled: true, sprint_list_id: "901" },
+    });
+    expect(await service.handle("bridge.clickup.sprints", {})).toMatchObject({
+      sprints: [{ id: "901" }],
+      current_id: "901",
+    });
+    expect(
+      await service.handle("bridge.clickup.task", { id: "86x" }),
+    ).toMatchObject({ id: "86x" });
+    await expect(
+      service.handle("bridge.clickup.task", { id: "../list/1" }),
+    ).rejects.toThrow("Invalid ClickUp task");
   });
 });

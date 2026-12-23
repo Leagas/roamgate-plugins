@@ -305,24 +305,33 @@ checks the token straight away. The token stays on the Roamgate server.
 With ClickUp enabled (desktop only), **ClickUp** in the top bar or tab strip
 docks the sprint's tasks beside the terminal; the expand button makes it fill
 the workspace. Search by name, ID or tag, filter by status or assignee, sort
-by updated, priority or status, and include closed tasks. Each task links to
-ClickUp and offers **＋ Task**, which opens **New task** prefilled from it.
-Such tasks are not linked to or synced back to ClickUp.
+by updated, priority or status, and include closed tasks. Tasks added to the
+sprint from another list are included. Each task links to ClickUp and offers
+**＋ Task**, which opens **New task** linked to it.
 
 ### Agent tasks
 
 With a tracker enabled (desktop only):
 
 - **Tasks** in the top bar shows or hides the Tasks panel between Workspaces
-  and Agents; its badge counts queued, running and needs-review tasks. Filter
-  by **Open**, **Running** or **Done**, and use a task's menu to start it, open
-  its agent session, mark it done, reopen, edit or delete it.
-- **New task** takes a title, an editable prompt, workspace, agent, and
-  **Queue for later** or **Start now**. Start now opens a tab in the
-  workspace, runs your launch command for that agent (the same one the
-  composer's agent launcher uses) and sends the prompt once the agent is
-  ready. A running task moves to **Needs review** when its agent finishes or
-  asks for input.
+  and Agents; its badge counts queued, running and needs-review tasks. Combine
+  the **Queued**, **Running** (needs-review included) and **Done** filters, or
+  **Clear filter** to see everything. A linked task shows its ClickUp ID and
+  status, which is read-only here and refreshed every minute.
+- **New task** takes a title and description and is queued for later. **Create
+  ClickUp Task** also creates it in the ClickUp backlog list, optionally in a
+  sprint. An unlinked task can be linked the same way from **Edit**.
+- Once linked, the title and description come from ClickUp and only workspace,
+  agent and prompt can change. A task added from the ClickUp panel can also
+  **Start now** when its ClickUp task is Open.
+- **Start** needs an Open ClickUp task, and **Mark done** one that is In review
+  or later. Starting opens a tab in the workspace and runs your launch command
+  for that agent with `/herdr CU-<task ID> [prompt]`. A started task can be
+  viewed but not edited. It moves to **Needs review** when its agent finishes
+  or asks for input.
+- **Review** appears when the orchestrator stops for decisions. Answer its
+  questions there; the answers go into the run's files and the session
+  continues.
 
 Tasks are saved on the server and survive reloads and restarts.
 

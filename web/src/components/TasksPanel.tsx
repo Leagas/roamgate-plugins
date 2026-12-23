@@ -1,37 +1,37 @@
-import { CircleAlert, Ellipsis, Plus } from "lucide-react";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { ArrowUpRight, CircleAlert, Ellipsis, Plus, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import {
   AGENT_TASK_STATUS_LABELS,
   agentTaskFilterCounts,
-  agentTaskMatchesFilter,
+  agentTaskMatchesFilters,
+  clickUpDoneBlock,
+  clickUpStartBlock,
   type AgentTask,
   type AgentTaskFilter,
 } from "../../../shared/agentTasks";
+import { clickUpTaskRef } from "../../../shared/clickup";
+import { runAgentTask } from "../agentTaskActions";
 import {
   callTasks,
   issuePanelsVisible,
   openNewTask,
-  runAgentTask,
+  refreshLinkedTasks,
   selectTask,
   useIssueTrackers,
 } from "../issueTrackers";
 import { elapsedLabel } from "../issueTrackerFormat";
-import { lazyWithReload } from "../lazyWithReload";
 import { store } from "../store";
 import { useConnectionClient } from "../useConnectionClient";
+import { ClickUpStatusPill } from "./ClickUpStatusPill";
 import { ConfirmDialog } from "./ModalDialogs";
-import type { NewTaskEdit } from "./NewTaskDialog";
+import { NewTaskDialog, type NewTaskEdit } from "./NewTaskDialog";
+import { TaskReviewDialog } from "./TaskReviewDialog";
 import "./TasksPanel.css";
 
-// Loaded only when a task is edited, to keep it out of the initial bundle.
-const NewTaskDialog = lazyWithReload("new-task", () =>
-  import("./NewTaskDialog").then((module) => ({
-    default: module.NewTaskDialog,
-  })),
-);
+const CLICKUP_POLL_MS = 60_000;
 
 const FILTERS: { value: AgentTaskFilter; label: string }[] = [
-  { value: "open", label: "Open" },
+  { value: "queued", label: "Queued" },
   { value: "running", label: "Running" },
   { value: "done", label: "Done" },
 ];
@@ -53,7 +53,7 @@ export function taskMetaLine(task: AgentTask, now = Date.now()): string {
     if (task.agent) parts.push(task.agent);
     const elapsed = elapsedLabel(task.started_at, now);
     if (elapsed) parts.push(elapsed);
-  } else if (task.status === "queued" || task.status === "draft") {
+  } else if (task.status === "queued") {
     parts.push(AGENT_TASK_STATUS_LABELS[task.status]);
     parts.push(task.agent ?? "Unassigned");
   } else {
@@ -62,7 +62,24 @@ export function taskMetaLine(task: AgentTask, now = Date.now()): string {
   return parts.join(" · ");
 }
 
-/** Left sidebar Tasks panel (AC43, AC45–AC48). */
+/** Keeps ClickUp statuses current while the panel is on screen. */
+function useClickUpPolling(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void refreshLinkedTasks();
+    };
+    refresh();
+    const timer = window.setInterval(refresh, CLICKUP_POLL_MS);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [active]);
+}
+
+/** Left sidebar Tasks panel. */
 export function TasksPanel() {
   const {
     clickup,
@@ -73,26 +90,25 @@ export function TasksPanel() {
     supported,
   } = useIssueTrackers();
   const client = useConnectionClient();
-  const [filter, setFilter] = useState<AgentTaskFilter>("open");
+  const [filters, setFilters] = useState<AgentTaskFilter[]>([]);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<AgentTask | null>(null);
   const [editing, setEditing] = useState<NewTaskEdit | null>(null);
+  const [reviewing, setReviewing] = useState<AgentTask | null>(null);
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const now = useNow(tasks.some((task) => task.status === "running"));
 
-  // A selected task must be visible in the current filter (AC41).
+  const shown = supported && issuePanelsVisible(clickup) && tasksPanelOpen;
+  useClickUpPolling(shown && tasks.some((task) => task.clickup));
+
+  // Selecting a row never changes the filters: only visible rows are clickable.
   useEffect(() => {
     if (!selectedTaskId) return;
-    const task = tasks.find((entry) => entry.id === selectedTaskId);
-    if (task && !agentTaskMatchesFilter(task, filter))
-      setFilter(task.status === "done" ? "done" : "open");
-    window.requestAnimationFrame(() =>
-      listRef.current
-        ?.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(selectedTaskId)}"]`)
-        ?.scrollIntoView({ block: "nearest" }),
-    );
-  }, [selectedTaskId, tasks, filter]);
+    listRef.current
+      ?.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(selectedTaskId)}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [selectedTaskId]);
 
   useEffect(() => {
     if (!menuFor) return;
@@ -104,11 +120,17 @@ export function TasksPanel() {
     return () => window.removeEventListener("pointerdown", close);
   }, [menuFor]);
 
-  if (!supported || !issuePanelsVisible(clickup) || !tasksPanelOpen)
-    return null;
+  if (!shown) return null;
 
   const counts = agentTaskFilterCounts(tasks);
-  const visible = tasks.filter((task) => agentTaskMatchesFilter(task, filter));
+  const visible = tasks.filter((task) => agentTaskMatchesFilters(task, filters));
+
+  const toggleFilter = (value: AgentTaskFilter) =>
+    setFilters((current) =>
+      current.includes(value)
+        ? current.filter((entry) => entry !== value)
+        : [...current, value],
+    );
 
   const act = async (operation: () => Promise<unknown>) => {
     setMenuFor(null);
@@ -145,19 +167,30 @@ export function TasksPanel() {
           </button>
         </div>
       </div>
-      <div className="tasks-filters" role="tablist" aria-label="Task status">
-        {FILTERS.map((entry) => (
+      <div className="tasks-filters" role="group" aria-label="Task status">
+        {FILTERS.map((entry) => {
+          const active = filters.includes(entry.value);
+          return (
+            <button
+              key={entry.value}
+              type="button"
+              aria-pressed={active}
+              className={active ? "is-active" : ""}
+              onClick={() => toggleFilter(entry.value)}
+            >
+              {entry.label} <span>{counts[entry.value]}</span>
+            </button>
+          );
+        })}
+        {filters.length ? (
           <button
-            key={entry.value}
             type="button"
-            role="tab"
-            aria-selected={filter === entry.value}
-            className={filter === entry.value ? "is-active" : ""}
-            onClick={() => setFilter(entry.value)}
+            className="tasks-filters-clear"
+            onClick={() => setFilters([])}
           >
-            {entry.label} <span>{counts[entry.value]}</span>
+            <X size={11} aria-hidden="true" /> Clear filter
           </button>
-        ))}
+        ) : null}
       </div>
       {tasksError || error ? (
         <p className="tasks-error" role="alert">
@@ -167,7 +200,7 @@ export function TasksPanel() {
       <ul className="tasks-list" ref={listRef}>
         {visible.length === 0 ? (
           <li className="tasks-empty">
-            {filter === "done" ? "No finished tasks." : "No tasks."}
+            {tasks.length ? "No tasks match." : "No tasks."}
           </li>
         ) : null}
         {visible.map((task) => (
@@ -188,6 +221,28 @@ export function TasksPanel() {
             <div className="task-copy">
               <strong>{task.title}</strong>
               <span>{taskMetaLine(task, now)}</span>
+              {task.clickup ? (
+                <span className="task-row-clickup">
+                  <a
+                    href={task.clickup.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Open ${clickUpTaskRef(task.clickup)} in ClickUp`}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    {clickUpTaskRef(task.clickup)}
+                    <ArrowUpRight size={11} aria-hidden="true" />
+                  </a>
+                  <ClickUpStatusPill task={task.clickup} />
+                </span>
+              ) : null}
+              {task.review ? (
+                <span className="task-row-review">
+                  {task.review.answered
+                    ? "Answers saved, waiting for the agent"
+                    : `${task.review.questions} to review`}
+                </span>
+              ) : null}
               {task.last_error ? (
                 <span className="task-row-error">
                   <CircleAlert size={11} aria-hidden="true" /> {task.last_error}
@@ -210,10 +265,24 @@ export function TasksPanel() {
               </button>
               {menuFor === task.id ? (
                 <div className="task-menu" role="menu">
-                  {task.status === "draft" || task.status === "queued" ? (
+                  {task.review ? (
                     <button
                       type="button"
                       role="menuitem"
+                      onClick={() => {
+                        setMenuFor(null);
+                        setReviewing(task);
+                      }}
+                    >
+                      Review
+                    </button>
+                  ) : null}
+                  {task.status === "queued" ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={clickUpStartBlock(task.clickup) !== null}
+                      title={clickUpStartBlock(task.clickup) ?? undefined}
                       onClick={() => void act(() => runAgentTask(task, client))}
                     >
                       Start
@@ -235,6 +304,8 @@ export function TasksPanel() {
                     <button
                       type="button"
                       role="menuitem"
+                      disabled={clickUpDoneBlock(task.clickup) !== null}
+                      title={clickUpDoneBlock(task.clickup) ?? undefined}
                       onClick={() =>
                         void act(() =>
                           callTasks("set_status", { id: task.id, status: "done" }),
@@ -256,18 +327,16 @@ export function TasksPanel() {
                       Reopen
                     </button>
                   )}
-                  {task.status === "draft" || task.status === "queued" ? (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuFor(null);
-                        setEditing({ task });
-                      }}
-                    >
-                      Edit
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuFor(null);
+                      setEditing({ task, view: task.status !== "queued" });
+                    }}
+                  >
+                    {task.status === "queued" ? "Edit" : "View"}
+                  </button>
                   <button
                     type="button"
                     role="menuitem"
@@ -299,9 +368,13 @@ export function TasksPanel() {
         }}
       />
       {editing ? (
-        <Suspense fallback={null}>
-          <NewTaskDialog edit={editing} onClose={() => setEditing(null)} />
-        </Suspense>
+        <NewTaskDialog edit={editing} onClose={() => setEditing(null)} />
+      ) : null}
+      {reviewing ? (
+        <TaskReviewDialog
+          task={reviewing}
+          onClose={() => setReviewing(null)}
+        />
       ) : null}
     </div>
   );

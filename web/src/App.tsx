@@ -121,10 +121,10 @@ import { requestClosePane, requestCloseTab, TabBar } from "./components/TabBar";
 import type { TerminalWorkspaceFileRequest } from "./components/TerminalView";
 import { WorkspaceTree } from "./components/WorkspaceTree";
 import { IssueTrackerTopbar } from "./components/IssueTrackerTopbar";
-import { TasksPanel } from "./components/TasksPanel";
 import {
   closeNewTask,
   clickUpPanelAvailable,
+  issuePanelsVisible,
   toggleClickUpPanel,
   useIssueTrackers,
 } from "./issueTrackers";
@@ -244,12 +244,17 @@ const MobileTabSheet = lazyWithReload("mobile-tabs", () =>
 // Loaded only when someone opens them, to keep them out of the initial
 // bundle.
 const NewTaskDialog = lazyWithReload("new-task", () =>
-  import("./components/NewTaskDialog").then((module) => ({
+  import("./components/trackerPanels").then((module) => ({
     default: module.NewTaskDialog,
   })),
 );
+const TasksPanel = lazyWithReload("tasks-panel", () =>
+  import("./components/trackerPanels").then((module) => ({
+    default: module.TasksPanel,
+  })),
+);
 const ClickUpTasksPanel = lazyWithReload("clickup-panel", () =>
-  import("./components/ClickUpTasksPanel").then((module) => ({
+  import("./components/trackerPanels").then((module) => ({
     default: module.ClickUpTasksPanel,
   })),
 );
@@ -4455,7 +4460,15 @@ export default function App() {
           <div className="sidebar-content">
             <WorkspaceTree
               onCreateWorkspace={setCreateWorkspaceScope}
-              middlePanel={mobile ? null : <TasksPanel />}
+              middlePanel={
+                !mobile &&
+                issueTrackers.supported &&
+                issuePanelsVisible(issueTrackers.clickup) ? (
+                  <Suspense fallback={null}>
+                    <TasksPanel />
+                  </Suspense>
+                ) : null
+              }
               agentsFirst={
                 (mobile
                   ? layoutPreferences.mobileSidebarOrder

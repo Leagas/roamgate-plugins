@@ -35,6 +35,7 @@ import {
 import { relativeAge } from "../issueTrackerFormat";
 import { issueDockSize } from "../issueDock";
 import { formatUiDate } from "../uiLocale";
+import { ClickUpStatusPill } from "./ClickUpStatusPill";
 import { CloseButton } from "./CloseButton";
 import { IssuePanelResizer, MultiSelect } from "./IssuePanel";
 import { ThemedSelect } from "./ThemedSelect";
@@ -46,11 +47,6 @@ const SORT_LABELS: Record<ClickUpSortField, string> = {
   priority: "Priority",
   status: "Status",
 };
-
-/** ClickUp sends hex colors; anything else is ignored rather than styled. */
-function safeColor(value: string | null): string | undefined {
-  return value && /^#[0-9a-f]{3,8}$/i.test(value) ? value : undefined;
-}
 
 /** Tasks from the configured ClickUp sprint, docked beside the terminal. */
 export function ClickUpTasksPanel() {
@@ -325,7 +321,6 @@ export function ClickUpTasksPanel() {
 
 function TaskRow({ task }: { task: ClickUpTask }) {
   const ref = clickUpTaskRef(task);
-  const color = safeColor(task.status_color);
   return (
     <li className={`issue-panel-row ${clickUpTaskDone(task) ? "is-done" : ""}`}>
       <div className="issue-panel-row-main">
@@ -346,16 +341,7 @@ function TaskRow({ task }: { task: ClickUpTask }) {
         </div>
         <strong className="issue-panel-row-summary">{task.name}</strong>
         <div className="issue-panel-row-meta">
-          <span
-            className="issue-panel-status-pill clickup-status"
-            style={
-              color
-                ? ({ "--clickup-status": color } as React.CSSProperties)
-                : undefined
-            }
-          >
-            {task.status}
-          </span>
+          <ClickUpStatusPill task={task} />
           {task.assignees.map((person) => (
             <span
               key={person.id || person.name}
