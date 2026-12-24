@@ -80,19 +80,19 @@ export async function runAgentTask(
 }
 
 /**
- * Saves review answers, then has the waiting session run `/herdr` again: its
- * hook writes the answers to the run files before the skill reads them.
+ * Saves review answers or an approval, then has the waiting session run
+ * `/herdr` again: its hook applies them before the skill reads the run files.
  */
 export async function submitTaskReview(
   task: AgentTask,
-  answers: Record<string, string>,
+  decision: { answers: Record<string, string> } | { approve: string },
   client: ConnectionClient,
 ) {
-  await callTasks("review_submit", { id: task.id, answers });
+  await callTasks("review_submit", { id: task.id, ...decision });
   const { session, clickup, agent } = task;
   let continued = false;
   if (session && clickup && agent && task.connection_id === client.connectionId)
-    // The answers are saved, so a failure here must not look like a lost save.
+    // It is saved, so a failure here must not look like a lost save.
     continued = await continueAgentTask(
       client,
       session.pane_id,
@@ -102,8 +102,8 @@ export async function submitTaskReview(
   if (!continued)
     store.notify({
       kind: "info",
-      message: "Answers saved",
+      message: "approve" in decision ? "Approval saved" : "Answers saved",
       detail:
-        "The agent is not waiting for input here. The answers are written to the run files at its next prompt.",
+        "The agent is not waiting for input here. It gets this at its next prompt.",
     });
 }

@@ -331,7 +331,9 @@ With a tracker enabled (desktop only):
   or asks for input.
 - **Review** appears when the orchestrator stops for decisions. Answer its
   questions there; the answers go into the run's files and the session
-  continues.
+  continues. Once the acceptance criteria are ready it lists them: **Approve**
+  them as they are, or **Request changes** on any of them and approve the
+  result.
 
 Tasks are saved on the server and survive reloads and restarts.
 

@@ -403,11 +403,16 @@ reconnect.
   `GET` returns answers not yet applied. The bridge never opens the
   orchestrator's files. SSH connections get no URL, since the agent could not
   reach the bridge, so **Review** is unavailable there.
-- **Review:** offered while the last report is a stop with questions.
-  `review_submit` stores the answers, then the browser types `/herdr CU-<id>`
-  into the session if its agent is waiting; the orchestrator's prompt hook
-  writes the answers before the command loads. If the agent is busy or gone,
-  the answers wait for its next prompt.
+- **Review:** offered while the last report is a stop with questions or an
+  approval. `review_submit` stores the answers, then the browser types
+  `/herdr CU-<id>` into the session if its agent is waiting; the orchestrator's
+  prompt hook applies them before the command loads. If the agent is busy or
+  gone, they wait for its next prompt.
+- **Approval:** a stop can carry `approval: { id, file }`, whose ID changes with
+  the text, next to a question per acceptance criterion. `review_submit` takes
+  either `answers` or `approve: <id>`: never both, and only the ID on offer, so
+  a human approves exactly what they saw. `GET` then returns the approval, and
+  the hook checks it against the file again before recording it.
 
 ## Task notifications
 

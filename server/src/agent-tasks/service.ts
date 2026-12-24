@@ -13,6 +13,7 @@ import {
   hashRunToken,
   newRunToken,
   parseReviewAnswers,
+  parseReviewApproval,
   type AgentRunRecord,
   type AgentRunReport,
 } from "./runs";
@@ -121,11 +122,11 @@ export function createAgentTaskService(options: AgentTaskServiceOptions) {
     };
   }
 
-  /** Reviewable only while the orchestrator is stopped with questions. */
+  /** Reviewable only while the orchestrator is stopped for a human. */
   function reviewable(task: AgentTask): AgentRunRecord | null {
     const run = runs.get(task.id);
     return run?.event === "stop" &&
-      run.questions.length > 0 &&
+      (run.questions.length > 0 || run.approval) &&
       (task.status === "running" || task.status === "needs_review")
       ? run
       : null;
@@ -139,6 +140,7 @@ export function createAgentTaskService(options: AgentTaskServiceOptions) {
         ? {
             questions: run.questions.length,
             answered: Object.keys(run.answers).length,
+            approval: Boolean(run.approval),
           }
         : null,
     };
@@ -456,11 +458,17 @@ export function createAgentTaskService(options: AgentTaskServiceOptions) {
 
   function reviewGet(params: Record<string, unknown>): AgentTaskReview {
     const run = reviewable(get(params.id));
-    if (!run) throw new Error("This task has no open questions.");
+    if (!run) throw new Error("This task has nothing to review.");
+    const { approval, answers } = run;
     return {
       why: run.why,
       questions: run.questions,
-      answers: run.answers,
+      answers: Object.fromEntries(
+        Object.entries(answers).filter(([id]) => id !== approval?.id),
+      ),
+      approval: approval
+        ? { id: approval.id, approved: Object.hasOwn(answers, approval.id) }
+        : null,
       files: run.files,
       updated_at: run.updated_at,
     };
@@ -469,10 +477,18 @@ export function createAgentTaskService(options: AgentTaskServiceOptions) {
   function reviewSubmit(params: Record<string, unknown>): AgentTask {
     const task = get(params.id);
     const run = reviewable(task);
-    if (!run) throw new Error("This task has no open questions.");
+    if (!run) throw new Error("This task has nothing to review.");
     saveRun({
       ...run,
-      answers: parseReviewAnswers(params.answers, run.questions),
+      // Answers replace an approval that was not picked up yet, and vice versa.
+      answers:
+        params.approve === undefined
+          ? parseReviewAnswers(params.answers, run.questions)
+          : parseReviewApproval(
+              params.approve,
+              params.answers,
+              run.approval ?? null,
+            ),
       updated_at: stamp(),
     });
     return withReview(task);
@@ -539,7 +555,7 @@ export function createAgentTaskService(options: AgentTaskServiceOptions) {
         )
           save({ ...task, status: "needs_review", updated_at: stamp() });
     },
-    /** What the orchestrator fetches: the task's ID and unapplied answers. */
+    /** What the orchestrator fetches: the task's ID and unapplied decisions. */
     runAnswers(token: string) {
       const run = runByToken(token);
       const clickup = run && tasks.get(run.task_id)?.clickup;
@@ -553,6 +569,10 @@ export function createAgentTaskService(options: AgentTaskServiceOptions) {
             file: question.file,
             answer: run.answers[question.id],
           })),
+        approval:
+          run.approval && Object.hasOwn(run.answers, run.approval.id)
+            ? run.approval
+            : null,
       };
     },
     /** The orchestrator reports a prompt it received or a turn that ended. */
@@ -562,6 +582,7 @@ export function createAgentTaskService(options: AgentTaskServiceOptions) {
       if (!run || !task) throw new Error("unknown run");
       const { settled, ...rest } = report;
       const open = new Set(report.questions.map((question) => question.id));
+      if (report.approval) open.add(report.approval.id);
       saveRun({
         ...run,
         ...rest,

@@ -48,6 +48,12 @@ export type AgentRunQuestion = {
   optional: boolean;
 };
 
+/**
+ * A sign-off the orchestrator is waiting for, such as a task's acceptance
+ * criteria. Its ID changes with the text, so it covers only what was shown.
+ */
+export type AgentRunApproval = { id: string; file: string };
+
 export type AgentRunFile = { path: string; content: string };
 
 /** What `bridge.tasks.review_get` returns for the Review dialog. */
@@ -56,6 +62,8 @@ export type AgentTaskReview = {
   questions: AgentRunQuestion[];
   /** Saved answers the orchestrator has not picked up yet, by question ID. */
   answers: Record<string, string>;
+  /** Set when the questions can be approved as they are instead. */
+  approval: { id: string; approved: boolean } | null;
   files: AgentRunFile[];
   updated_at: string;
 };
@@ -68,7 +76,7 @@ export type AgentTask = {
   prompt: string;
   clickup: AgentTaskClickUp | null;
   /** Set while the orchestrator is stopped with decisions a human can make. */
-  review: { questions: number; answered: number } | null;
+  review: { questions: number; answered: number; approval: boolean } | null;
   status: AgentTaskStatus;
   connection_id: string | null;
   workspace_id: string | null;

@@ -8,7 +8,10 @@ import { focusDialogElement } from "./dialogFocus";
 import "./NewTaskDialog.css";
 import "./TaskReviewDialog.css";
 
-/** Answers the decisions a stopped orchestrator run is waiting for. */
+/**
+ * Answers the decisions a stopped orchestrator run is waiting for, or approves
+ * what it lists, such as acceptance criteria.
+ */
 export function TaskReviewDialog({
   task,
   onClose,
@@ -53,12 +56,18 @@ export function TaskReviewDialog({
 
   const answered = Object.values(answers).some((answer) => answer.trim());
 
-  const submit = async () => {
-    if (busy || !answered) return;
+  const approval = review?.approval ?? null;
+
+  const submit = async (approve?: string) => {
+    if (busy || answered === (approve !== undefined)) return;
     setBusy(true);
     setError(null);
     try {
-      await submitTaskReview(task, answers, client);
+      await submitTaskReview(
+        task,
+        approve === undefined ? { answers } : { approve },
+        client,
+      );
       onClose();
     } catch (cause) {
       setError((cause as Error).message);
@@ -88,15 +97,26 @@ export function TaskReviewDialog({
         </div>
 
         {!review && !error ? <p className="new-task-hint">Loading...</p> : null}
+        {approval ? (
+          <p className="new-task-hint">
+            {approval.approved
+              ? "Approved, waiting for the agent to pick it up. "
+              : null}
+            Approve these as they are, or write what should change. The agent
+            works your changes in, then asks for approval again.
+          </p>
+        ) : null}
 
         {review?.questions.map((question) => (
           <div key={question.id} className="new-task-field">
             <span className="task-review-question">
               {question.question}
-              <small>
-                {question.file}
-                {question.optional ? " · optional" : ""}
-              </small>
+              {approval && question.optional ? null : (
+                <small>
+                  {question.file}
+                  {question.optional ? " · optional" : ""}
+                </small>
+              )}
             </span>
             {question.proposed ? (
               <p className="task-review-proposed">
@@ -105,7 +125,8 @@ export function TaskReviewDialog({
             ) : null}
             <textarea
               aria-label={question.question}
-              rows={2}
+              rows={approval ? 1 : 2}
+              placeholder={approval ? "Change (optional)" : undefined}
               maxLength={4000}
               value={answers[question.id] ?? ""}
               onChange={(event) =>
@@ -156,11 +177,28 @@ export function TaskReviewDialog({
           </button>
           <button
             type="button"
+            className={approval ? "ghost" : undefined}
             disabled={busy || !answered}
             onClick={() => void submit()}
           >
-            {busy ? "Saving..." : "Save decisions"}
+            {approval
+              ? "Request changes"
+              : busy
+                ? "Saving..."
+                : "Save decisions"}
           </button>
+          {approval ? (
+            <button
+              type="button"
+              disabled={busy || answered}
+              title={
+                answered ? "Clear your changes to approve as is" : undefined
+              }
+              onClick={() => void submit(approval.id)}
+            >
+              {busy ? "Saving..." : "Approve"}
+            </button>
+          ) : null}
         </div>
       </div>
     </div>

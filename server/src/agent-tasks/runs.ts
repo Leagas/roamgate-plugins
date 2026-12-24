@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type {
+  AgentRunApproval,
   AgentRunFile,
   AgentRunQuestion,
 } from "../../../shared/agentTasks";
@@ -14,6 +15,8 @@ const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const MAX_FILES = 40;
 const MAX_QUESTIONS = 100;
 const ANSWER_LIMIT = 4000;
+/** The saved answer to an approval. */
+export const APPROVED = "approved";
 
 export type AgentRunRecord = {
   task_id: string;
@@ -25,6 +28,9 @@ export type AgentRunRecord = {
   why: string | null;
   files: AgentRunFile[];
   questions: AgentRunQuestion[];
+  /** Missing in records from before approvals. */
+  approval?: AgentRunApproval | null;
+  /** By question ID, or `APPROVED` under the approval's ID. */
   answers: Record<string, string>;
   updated_at: string;
 };
@@ -34,6 +40,7 @@ export type AgentRunReport = Pick<
   "next" | "why" | "files" | "questions"
 > & {
   event: "prompt" | "stop";
+  approval: AgentRunApproval | null;
   /** Answers that were written to the files, or no longer match a question. */
   settled: string[];
 };
@@ -74,6 +81,15 @@ function runFilePath(value: unknown): string {
   return path;
 }
 
+function runApproval(value: unknown): AgentRunApproval | null {
+  if (value === undefined || value === null) return null;
+  const approval = value as Record<string, unknown>;
+  return {
+    id: string(approval.id, "approval", 200),
+    file: runFilePath(approval.file),
+  };
+}
+
 export function parseRunReport(raw: unknown): AgentRunReport {
   const body = (raw ?? {}) as Record<string, unknown>;
   if (body.event !== "prompt" && body.event !== "stop")
@@ -98,6 +114,7 @@ export function parseRunReport(raw: unknown): AgentRunReport {
         optional: question.optional === true,
       };
     }),
+    approval: runApproval(body.approval),
     settled: list(body.settled, "settled answers", MAX_QUESTIONS).map((id) =>
       string(id, "settled answer", 200),
     ),
@@ -121,6 +138,25 @@ export function parseReviewAnswers(
   if (Object.keys(answers).length === 0)
     throw new Error("Answer at least one question.");
   return answers;
+}
+
+/**
+ * Approves exactly the text the human saw: the ID they send must still be the
+ * one on offer, and nothing may be changed in the same step.
+ */
+export function parseReviewApproval(
+  id: unknown,
+  answers: unknown,
+  approval: AgentRunApproval | null,
+): Record<string, string> {
+  if (!approval || id !== approval.id)
+    throw new Error(
+      "This changed since you opened it. Close and open the review again.",
+    );
+  const given = Object.values((answers ?? {}) as Record<string, unknown>);
+  if (given.some((value) => typeof value === "string" && value.trim()))
+    throw new Error("Send your changes first, then approve the result.");
+  return { [approval.id]: APPROVED };
 }
 
 export type AgentRunEndpoint = {

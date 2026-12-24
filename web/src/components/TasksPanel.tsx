@@ -239,8 +239,10 @@ export function TasksPanel() {
               {task.review ? (
                 <span className="task-row-review">
                   {task.review.answered
-                    ? "Answers saved, waiting for the agent"
-                    : `${task.review.questions} to review`}
+                    ? "Review saved, waiting for the agent"
+                    : task.review.approval
+                      ? "Waiting for your approval"
+                      : `${task.review.questions} to review`}
                 </span>
               ) : null}
               {task.last_error ? (

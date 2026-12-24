@@ -340,7 +340,11 @@ describe("review", () => {
     const task = () => context.service.snapshot().tasks[0];
 
     expect((await post(stop)).status).toBe(200);
-    expect(task().review).toEqual({ questions: 1, answered: 0 });
+    expect(task().review).toEqual({
+      questions: 1,
+      answered: 0,
+      approval: false,
+    });
     const review = await context.call<AgentTaskReview>("review_get", { id });
     expect(review).toMatchObject({ why: "answer Q1", files: stop.files });
 
@@ -351,10 +355,11 @@ describe("review", () => {
       id,
       answers: { [question.id]: " editors " },
     });
-    expect(task().review).toEqual({ questions: 1, answered: 1 });
+    expect(task().review).toMatchObject({ questions: 1, answered: 1 });
     expect(await get()).toEqual({
       task_id: "CU-86a",
       answers: [{ id: question.id, file: "task.md", answer: "editors" }],
+      approval: null,
     });
 
     context.service.onTaskEvent({ connectionId: "local", paneId: "pane-1", kind: "completed" });
@@ -362,6 +367,70 @@ describe("review", () => {
     await post({ event: "prompt", questions: [], settled: [question.id] });
     expect(task()).toMatchObject({ status: "running", review: null });
     expect((await get()).answers).toEqual([]);
+  });
+
+  test("criteria are approved as shown, or sent back with changes", async () => {
+    const context = setup();
+    const { id } = await started(context);
+    const { get, post } = endpoint(context.service);
+    const ac = { ...question, id: "task.md:AC1:abc", optional: true };
+    const approval = { id: "task.md:approve:v1", file: "task.md" };
+    const ready = { ...stop, next: "approve", questions: [ac], approval };
+    const submit = (params: object) =>
+      context.call("review_submit", { id, ...params });
+    const review = () => context.call<AgentTaskReview>("review_get", { id });
+
+    // Nothing to approve while questions are open.
+    await post(stop);
+    await expect(submit({ approve: approval.id })).rejects.toThrow("changed");
+    await post(ready);
+    expect(context.service.snapshot().tasks[0].review).toEqual({
+      questions: 1,
+      answered: 0,
+      approval: true,
+    });
+
+    // Only the version on offer, and never together with changes.
+    for (const approve of ["task.md:approve:v0", null, true])
+      await expect(submit({ approve })).rejects.toThrow("changed");
+    await expect(
+      submit({ approve: approval.id, answers: { [ac.id]: "no" } }),
+    ).rejects.toThrow("Send your changes first");
+    // An approval is not an answer, so it cannot be slipped in as one.
+    await expect(
+      submit({ answers: { [approval.id]: "approved" } }),
+    ).rejects.toThrow("at least one");
+    expect((await get()).approval).toBeNull();
+
+    await submit({ approve: approval.id, answers: {} });
+    expect(await get()).toEqual({
+      task_id: "CU-86a",
+      answers: [],
+      approval,
+    });
+    expect(await review()).toMatchObject({
+      answers: {},
+      approval: { id: approval.id, approved: true },
+    });
+
+    // Changes sent before the agent picked it up withdraw the approval.
+    await submit({ answers: { [ac.id]: "only editors" } });
+    expect(await get()).toMatchObject({
+      answers: [{ id: ac.id, answer: "only editors" }],
+      approval: null,
+    });
+
+    // A new version drops the approval of the old one.
+    await submit({ approve: approval.id });
+    await post({ ...ready, approval: { ...approval, id: "task.md:approve:v2" } });
+    expect((await get()).approval).toBeNull();
+    expect((await review()).approval?.approved).toBe(false);
+
+    await submit({ approve: "task.md:approve:v2" });
+    await post({ event: "prompt", settled: ["task.md:approve:v2"] });
+    expect((await get()).approval).toBeNull();
+    expect(context.service.snapshot().tasks[0].review).toBeNull();
+    expect((await post({ ...ready, approval: { id: "x" } })).status).toBe(400);
   });
 
   test("waiting for workers is not a review", async () => {
